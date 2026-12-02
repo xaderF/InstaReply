@@ -1,18 +1,22 @@
 import Fastify from "fastify";
 import formbody from "@fastify/formbody";
 import rawBody from "fastify-raw-body";
-import { env } from "./config/env";
+import { loadEnv } from "./config/env";
 import { prisma } from "./db/prisma";
+import { registerAuth } from "./plugins/auth";
 import { InMemoryQueue } from "./queue/inMemoryQueue";
-import { registerAdminRoutes } from "./routes/admin";
-import { registerFrontendRoutes } from "./routes/app";
+import { registerApiRoutes } from "./routes/api";
+import { registerConsoleRoutes } from "./routes/console";
+import { registerOauthRoutes } from "./routes/oauth";
 import { createWebhookWorker, registerWebhookRoutes } from "./routes/webhook";
+import { encryptLegacyTokens, getConnectedCredentials } from "./services/connection";
 import { InstagramGraphService } from "./services/ig";
 import { createLlmService } from "./services/llm";
 import { KeywordRulesService } from "./services/rules";
 import { ParsedWebhookJob } from "./types/meta";
 
 async function bootstrap(): Promise<void> {
+  const env = loadEnv();
   const app = Fastify({ logger: true });
 
   await app.register(formbody);
@@ -22,6 +26,14 @@ async function bootstrap(): Promise<void> {
     encoding: "utf8",
     runFirst: true
   });
+
+  // Registered before any route: every route needs a session unless it is listed as public.
+  await registerAuth(app, { env });
+
+  const migrated = await encryptLegacyTokens(prisma, env.tokenEncryptionKey);
+  if (migrated > 0) {
+    app.log.info({ migrated }, "Encrypted previously stored plaintext access tokens");
+  }
 
   const queue = new InMemoryQueue<ParsedWebhookJob>({
     concurrency: 1,
@@ -37,16 +49,13 @@ async function bootstrap(): Promise<void> {
     businessAccountId: env.metaIgBusinessAccountId,
     logger: app.log,
     resolveCredentials: async () => {
-      const connected = await prisma.instagramConnection.findFirst({
-        where: { status: "CONNECTED" },
-        orderBy: { updatedAt: "desc" }
-      });
-
-      return {
-        accessToken: connected?.accessToken ?? env.metaAccessToken,
-        businessAccountId:
-          connected?.igBusinessAccountId ?? env.metaIgBusinessAccountId
-      };
+      const connected = await getConnectedCredentials(prisma, env.tokenEncryptionKey);
+      return (
+        connected ?? {
+          accessToken: env.metaAccessToken,
+          businessAccountId: env.metaIgBusinessAccountId
+        }
+      );
     }
   });
 
@@ -62,27 +71,12 @@ async function bootstrap(): Promise<void> {
   );
 
   app.get("/health", async () => ({ ok: true }));
-  app.get("/", async (_request, reply) => reply.redirect("/app-react"));
+  app.get("/", async (_request, reply) => reply.redirect("/app"));
 
-  registerWebhookRoutes(app, {
-    env,
-    logger: app.log,
-    queue
-  });
-
-  registerFrontendRoutes(app, {
-    prisma,
-    ig,
-    env,
-    logger: app.log
-  });
-
-  registerAdminRoutes(app, {
-    prisma,
-    ig,
-    env,
-    logger: app.log
-  });
+  registerWebhookRoutes(app, { env, logger: app.log, queue });
+  registerConsoleRoutes(app);
+  registerApiRoutes(app, { prisma, ig, env, logger: app.log });
+  registerOauthRoutes(app, { prisma, env, logger: app.log });
 
   app.addHook("onClose", async () => {
     await prisma.$disconnect();

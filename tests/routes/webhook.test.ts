@@ -5,6 +5,7 @@ import formbody from "@fastify/formbody";
 import Fastify, { FastifyInstance } from "fastify";
 import rawBody from "fastify-raw-body";
 import { Env } from "../../apps/server/src/config/env";
+import { createTestEnv } from "../helpers/env";
 import { InMemoryQueue } from "../../apps/server/src/queue/inMemoryQueue";
 import { registerWebhookRoutes } from "../../apps/server/src/routes/webhook";
 import { ParsedWebhookJob } from "../../apps/server/src/types/meta";
@@ -18,19 +19,7 @@ function sign(rawBodyValue: string, appSecret: string): string {
 }
 
 function createEnv(appSecret: string): Env {
-  return {
-    port: 3000,
-    databaseUrl: "postgresql://local/test",
-    appSecret,
-    metaAccessToken: "token",
-    metaIgBusinessAccountId: "ig_biz_id",
-    metaAppId: "",
-    metaAppSecret: "",
-    metaAppRedirectUri: "",
-    llmProvider: "openai",
-    openaiApiKey: "openai_key",
-    openaiModel: "gpt-4.1-mini"
-  };
+  return createTestEnv({ appSecret });
 }
 
 async function buildApp(queue: InMemoryQueue<ParsedWebhookJob>, env: Env): Promise<FastifyInstance> {
@@ -149,6 +138,50 @@ test("webhook accepts valid signature and enqueues parsed jobs", async () => {
     assert.equal(queuedJobs[0].threadId, "thread_1");
     assert.equal(queuedJobs[0].text, "hello there");
     assert.equal(queuedJobs[0].isFromSelfOrSystem, false);
+  } finally {
+    await app.close();
+  }
+});
+
+test("webhook verification echoes the challenge when the verify token matches", async () => {
+  const env = createEnv("webhook_secret");
+  const app = await buildApp(new InMemoryQueue<ParsedWebhookJob>(), env);
+  try {
+    const query = new URLSearchParams({
+      "hub.mode": "subscribe",
+      "hub.verify_token": env.metaVerifyToken,
+      "hub.challenge": "1158201444"
+    });
+    const response = await app.inject({ method: "GET", url: `/webhook/instagram?${query}` });
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body, "1158201444");
+    assert.match(String(response.headers["content-type"]), /text\/plain/);
+  } finally {
+    await app.close();
+  }
+});
+
+test("webhook verification rejects a wrong token or mode", async () => {
+  const env = createEnv("webhook_secret");
+  const app = await buildApp(new InMemoryQueue<ParsedWebhookJob>(), env);
+  try {
+    const wrongToken = new URLSearchParams({
+      "hub.mode": "subscribe",
+      "hub.verify_token": "not_the_token",
+      "hub.challenge": "123"
+    });
+    const wrongMode = new URLSearchParams({
+      "hub.mode": "unsubscribe",
+      "hub.verify_token": env.metaVerifyToken,
+      "hub.challenge": "123"
+    });
+
+    for (const query of [wrongToken, wrongMode, new URLSearchParams()]) {
+      const response = await app.inject({ method: "GET", url: `/webhook/instagram?${query}` });
+      assert.equal(response.statusCode, 403);
+      assert.notEqual(response.body, "123");
+    }
   } finally {
     await app.close();
   }

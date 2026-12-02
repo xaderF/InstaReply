@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ContactSegment, MessageDirection, PrismaClient } from "@prisma/client";
 import { Env } from "../../apps/server/src/config/env";
+import { createTestEnv } from "../helpers/env";
 import { createWebhookWorker } from "../../apps/server/src/routes/webhook";
 import { LlmDraft } from "../../apps/server/src/types/llm";
 import { ParsedWebhookJob } from "../../apps/server/src/types/meta";
@@ -35,19 +36,7 @@ type StoredPolicy = {
 };
 
 function createEnv(): Env {
-  return {
-    port: 3000,
-    databaseUrl: "postgresql://local/test",
-    appSecret: "app_secret",
-    metaAccessToken: "meta_token",
-    metaIgBusinessAccountId: "ig_biz_id",
-    metaAppId: "",
-    metaAppSecret: "",
-    metaAppRedirectUri: "",
-    llmProvider: "openai",
-    openaiApiKey: "openai_key",
-    openaiModel: "gpt-4.1-mini"
-  };
+  return createTestEnv();
 }
 
 function createJob(overrides: Partial<ParsedWebhookJob> = {}): ParsedWebhookJob {

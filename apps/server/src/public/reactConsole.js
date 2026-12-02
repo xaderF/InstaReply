@@ -53,12 +53,30 @@ async function requestJSON(url, options = {}) {
     ...options
   });
 
+  if (response.status === 401) {
+    // Session expired: send the user to sign in, then back here.
+    window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+    throw new Error("Session expired. Redirecting to sign in…");
+  }
+
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(payload.error || `Request failed: ${response.status}`);
   }
 
   return payload;
+}
+
+/** OAuth redirects land on /app?notice=...: show it once, then clean the URL. */
+function takeNoticeFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const notice = params.get("notice") || "";
+  if (notice) {
+    params.delete("notice");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  }
+  return notice;
 }
 
 function formatTimestamp(iso) {
@@ -96,7 +114,7 @@ function App() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(() => takeNoticeFromUrl());
   const [draftReplies, setDraftReplies] = useState({});
   const [activeTab, setActiveTab] = useState(() => {
     const saved = loadStoredValue(STORAGE_KEYS.activeTab, "overview");
@@ -170,7 +188,7 @@ function App() {
     return html`
       <main className="shell">
         <section className="hero">
-          <h1>InstaReply React Console</h1>
+          <h1>InstaReply Console</h1>
           <p>Loading app...</p>
         </section>
       </main>
@@ -883,10 +901,12 @@ function App() {
 
     <main className="shell">
       <section className="hero">
-        <h1>InstaReply React Console</h1>
+        <h1>InstaReply Console</h1>
         <p>App-style interface for Instagram connection, message automation, and audience control.</p>
         <div className="top-actions">
-          <a className="btn secondary" href="/app">Legacy View</a>
+          <form method="post" action="/logout">
+            <button className="btn secondary" type="submit">Sign out</button>
+          </form>
         </div>
         ${notice ? html`<div className="notice">${notice}</div>` : null}
       </section>

@@ -241,9 +241,16 @@ function createBenchmarkEnv(appSecret: string): Env {
     metaAppId: "",
     metaAppSecret: "",
     metaAppRedirectUri: "",
+    isProduction: false,
+    metaVerifyToken: "benchmark_verify_token",
+    adminPassword: "benchmark_password",
+    sessionSecret: "benchmark_session_secret_000000000000",
+    tokenEncryptionKey: Buffer.alloc(32),
     llmProvider: "openai",
     openaiApiKey: "benchmark_openai_key",
-    openaiModel: "gpt-4.1-mini"
+    openaiModel: "gpt-4.1-mini",
+    anthropicApiKey: "",
+    anthropicModel: "claude-opus-5-5"
   };
 }
 

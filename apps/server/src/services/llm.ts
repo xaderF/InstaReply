@@ -2,12 +2,14 @@ import OpenAI from "openai";
 import { FastifyBaseLogger } from "fastify";
 import { Env } from "../config/env";
 import { LlmDraft, llmDraftSchema } from "../types/llm";
+import { AnthropicLlmService } from "./llmAnthropic";
+import { DRAFT_SYSTEM_PROMPT, draftUserPrompt, FALLBACK_DRAFT } from "./llmShared";
 
 export interface LlmService {
   generateDraft(text: string): Promise<LlmDraft>;
 }
 
-class OpenAiLlmService implements LlmService {
+export class OpenAiLlmService implements LlmService {
   private readonly client: OpenAI;
   private readonly model: string;
   private readonly logger: FastifyBaseLogger;
@@ -27,17 +29,8 @@ class OpenAiLlmService implements LlmService {
         temperature: 0.2,
         response_format: { type: "json_object" },
         messages: [
-          {
-            role: "system",
-            content:
-              "You are an Instagram support assistant. Return strict JSON only with keys: intent, confidence, reply, needs_human_approval. " +
-              "intent must be one of: general_question, pricing, order_support, shipping, refund, unknown. " +
-              "confidence must be 0..1. reply must be concise and friendly."
-          },
-          {
-            role: "user",
-            content: `Incoming DM: "${text}"`
-          }
+          { role: "system", content: DRAFT_SYSTEM_PROMPT },
+          { role: "user", content: draftUserPrompt(text) }
         ]
       });
 
@@ -56,12 +49,7 @@ class OpenAiLlmService implements LlmService {
         "LLM draft generation failed"
       );
 
-      return {
-        intent: "unknown",
-        confidence: 0.0,
-        reply: "Thanks for your message. A team member will review this shortly.",
-        needs_human_approval: true
-      };
+      return { ...FALLBACK_DRAFT };
     }
   }
 }
@@ -70,9 +58,12 @@ export function createLlmService(
   env: Env,
   logger: FastifyBaseLogger
 ): LlmService {
-  if (env.llmProvider === "openai") {
-    return new OpenAiLlmService(env.openaiApiKey, env.openaiModel, logger);
+  switch (env.llmProvider) {
+    case "openai":
+      return new OpenAiLlmService(env.openaiApiKey, env.openaiModel, logger);
+    case "anthropic":
+      return new AnthropicLlmService(env.anthropicApiKey, env.anthropicModel, logger);
+    default:
+      throw new Error(`Unsupported LLM provider: ${String(env.llmProvider)}`);
   }
-
-  throw new Error(`Unsupported LLM provider: ${env.llmProvider}`);
 }
