@@ -33,6 +33,8 @@ export interface ParsedWebhookJob {
   text: string;
   timestamp: number;
   threadId: string;
+  /** True for messages the business itself sent (Meta echoes them back to the webhook). */
+  isEcho: boolean;
   isFromSelfOrSystem: boolean;
   rawPayload: MetaWebhookPayload;
 }

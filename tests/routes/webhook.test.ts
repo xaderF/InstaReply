@@ -137,6 +137,7 @@ test("webhook accepts valid signature and enqueues parsed jobs", async () => {
     assert.equal(queuedJobs[0].senderId, "user_1");
     assert.equal(queuedJobs[0].threadId, "thread_1");
     assert.equal(queuedJobs[0].text, "hello there");
+    assert.equal(queuedJobs[0].isEcho, false);
     assert.equal(queuedJobs[0].isFromSelfOrSystem, false);
   } finally {
     await app.close();

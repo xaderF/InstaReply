@@ -1,5 +1,7 @@
 # InstaReply
 
+[![CI](https://github.com/xaderF/InstaReply/actions/workflows/ci.yml/badge.svg)](https://github.com/xaderF/InstaReply/actions/workflows/ci.yml)
+
 Instagram DM auto-responder MVP built to demonstrate practical backend + LLM integration skills for internships/co-op recruiting.
 
 This is intentionally an MVP, not a production-ready SaaS.
@@ -28,11 +30,12 @@ This is intentionally an MVP, not a production-ready SaaS.
 
 ## Verified Status (December 2, 2026)
 
-- `npm run test` -> 58/58 passing
-- `npm run build` -> passes
+- `npm run test` -> 61/61 passing
+- `npm run typecheck` (source, tests and scripts) and `npm run build` -> pass
 - `npm run perf:webhook` -> passes (quick benchmark)
-- `npx prisma migrate deploy` on a fresh Postgres 16 database -> applies `0_init`
-- Manual smoke test against a real server + database: login/logout, webhook verification, signed webhook ingestion, token encryption
+- `npx prisma migrate deploy` on a fresh Postgres 16 database -> applies `0_init` and `1_add_indexes`
+- Manual smoke test against a real server + database: login/logout, webhook verification, signed webhook ingestion, token encryption, `/health` returning 503 when the database is down, clean shutdown on SIGTERM
+- CI (GitHub Actions) runs typecheck, tests and build on every push and pull request
 
 ## Prerequisites
 
@@ -80,13 +83,9 @@ Keep `TOKEN_ENCRYPTION_KEY` stable: tokens saved with one key can't be decrypted
 npm install
 ```
 
-2. Start Postgres (example with Docker):
+2. Start Postgres (Docker Compose; matches the `DATABASE_URL` in `.env.example`):
 ```bash
-docker run --name instareply-postgres \
-  -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=instareply \
-  -p 5432:5432 \
-  -d postgres:16
+npm run db:up
 ```
 
 3. Apply migrations and generate the Prisma client:
@@ -107,7 +106,7 @@ When you change `prisma/schema.prisma`, create a new migration with `npm run pri
 npm run dev
 ```
 
-5. Smoke test:
+5. Smoke test (`{"ok":true,"database":"up"}`, or a 503 if Postgres is unreachable):
 ```bash
 curl http://localhost:3000/health
 ```
@@ -121,6 +120,7 @@ curl http://localhost:3000/health
 
 ```bash
 npm run test
+npm run typecheck
 npm run build
 npm run perf:webhook
 ```
@@ -168,6 +168,8 @@ curl "http://localhost:3000/webhook/instagram?hub.mode=subscribe&hub.verify_toke
 - `npm run build` - compile TypeScript into `dist/`
 - `npm run start` - run compiled server
 - `npm run test` - run Node test suite via `tsx`
+- `npm run typecheck` - type-check source, tests and scripts
+- `npm run db:up` / `npm run db:down` - start/stop the local Postgres container
 - `npm run prisma:migrate` - create and apply a new migration in development
 - `npm run prisma:deploy` - apply existing migrations (fresh setup, CI, production)
 - `npm run prisma:generate` - generate Prisma client
@@ -178,7 +180,7 @@ curl "http://localhost:3000/webhook/instagram?hub.mode=subscribe&hub.verify_toke
 
 Public (no login):
 
-- `GET /health`
+- `GET /health` - liveness + database check (503 when the database is down)
 - `GET /login`, `POST /login`
 - `GET /webhook/instagram` - Meta subscription handshake
 - `POST /webhook/instagram` - signed Meta webhook events
@@ -205,6 +207,7 @@ apps/server/src/
   config/env.ts               env validation (zod)
   db/prisma.ts
   plugins/auth.ts             login, sessions, route guard
+  plugins/securityHeaders.ts  nosniff, anti-framing, referrer policy, HSTS in production
   queue/inMemoryQueue.ts
   routes/
     webhook.ts                Meta webhook verify + ingest, background worker
@@ -214,6 +217,7 @@ apps/server/src/
   services/
     connection.ts             IG connection + token encryption/decryption
     consoleState.ts           builds the console's state payload
+    metaGraph.ts              Graph API version (one place to bump) + request timeout
     metaOauth.ts              Meta OAuth/Graph helpers
     llm.ts, llmAnthropic.ts   LLM providers behind one interface
     llmShared.ts              shared prompt + fallback draft

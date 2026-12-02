@@ -1,4 +1,5 @@
 import { FastifyBaseLogger } from "fastify";
+import { GRAPH_BASE_URL, META_REQUEST_TIMEOUT_MS } from "./metaGraph";
 
 export interface SendMessageResult {
   messageId: string;
@@ -38,7 +39,7 @@ export class InstagramGraphService implements IgService {
   async sendMessage(toIgUserId: string, text: string): Promise<SendMessageResult> {
     const credentials = await this.getCredentials();
     const startedAt = Date.now();
-    const url = `https://graph.facebook.com/v20.0/${credentials.businessAccountId}/messages`;
+    const url = `${GRAPH_BASE_URL}/${credentials.businessAccountId}/messages`;
 
     const response = await fetch(url, {
       method: "POST",
@@ -50,7 +51,8 @@ export class InstagramGraphService implements IgService {
         messaging_product: "instagram",
         recipient: { id: toIgUserId },
         message: { text }
-      })
+      }),
+      signal: AbortSignal.timeout(META_REQUEST_TIMEOUT_MS)
     });
 
     const latencyMs = Date.now() - startedAt;

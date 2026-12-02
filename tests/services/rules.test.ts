@@ -41,3 +41,16 @@ test("rules return null for unknown topics", () => {
 
   assert.equal(draft, null);
 });
+
+test("rules match whole words, not substrings", () => {
+  const rules = new KeywordRulesService();
+
+  assert.equal(rules.generateDraft("Love the costume!"), null);
+  assert.equal(rules.generateDraft("That border looks great"), null);
+  assert.equal(rules.generateDraft("Can you reprice nothing"), null);
+
+  assert.equal(rules.generateDraft("What are your PRICES?")?.intent, "pricing");
+  assert.equal(rules.generateDraft("how   much is it")?.intent, "pricing");
+  assert.equal(rules.generateDraft("I returned it yesterday")?.intent, "refund");
+  assert.equal(rules.generateDraft("Two orders, same address")?.intent, "order_support");
+});

@@ -84,9 +84,9 @@ This conditional-update pattern is a good thing to be able to explain in an inte
 
 Routes currently hand-check bodies (`request.body?.x?.trim()`). Before adding ~15 endpoints, switch to Zod schemas through [`fastify-type-provider-zod`](https://github.com/turkerdev/fastify-type-provider-zod): typed handlers, automatic 400s, and the same Zod library you already use for env and LLM output.
 
-### 0d. Fix: echo messages are stored as inbound
+### 0d. ~~Fix: echo messages are stored as inbound~~ (done)
 
-In `createWebhookWorker`, every event is saved with `direction: IN` *before* the `isFromSelfOrSystem` check. Messages the business sends from the Instagram app itself come back as `is_echo` events, so they're currently stored as if the customer sent them. Store echoes as `direction: OUT`. Feature 2 depends on this: otherwise the LLM sees your own replies as customer messages.
+Echo events (messages the business sends from the Instagram app) are now stored as `direction: OUT`, so feature 2 can build conversation history from `Message` rows directly.
 
 ---
 
@@ -271,7 +271,7 @@ model ReplyRule {
 
 - **Seed migration:** insert the four current rules (pricing, refund, shipping, order) so behavior doesn't change on deploy
 - **`DbRulesService`** replaces `KeywordRulesService`. It loads enabled rules ordered by `priority`, caches them in memory, and invalidates the cache on write. `RulesService.generateDraft` becomes async and takes the segment
-- **Better matching:** current matching uses `text.includes(keyword)`, so "cost" matches "costume", "order" matches "border" and "return" matches "returning". Match on word boundaries instead (escape the keyword, then `\bkeyword\b`, case-insensitive). Multi-word keywords like "how much" still work
+- **Matching:** keep the whole-word matching `KeywordRulesService` already uses (`keywordPattern` in `services/rules.ts`: escaped keyword, word boundaries, common suffixes, case-insensitive) so "costume" doesn't trigger pricing
 - On a match, increment `timesMatched` and set `ReplyDraft.ruleId` (analytics uses this)
 
 **Endpoints:** `GET/POST /api/rules`, `PUT/DELETE /api/rules/:id`, `POST /api/rules/reorder` (body: ordered list of IDs), `POST /api/rules/test` (body `{ text, segment }`, returns the matching rule or `null`).

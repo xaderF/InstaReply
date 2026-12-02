@@ -342,7 +342,7 @@ test("GET /oauth/meta/start redirects to Meta with a state bound to a cookie", a
     assert.equal(response.statusCode, 302);
 
     const location = new URL(String(response.headers.location));
-    assert.equal(location.origin + location.pathname, "https://www.facebook.com/v20.0/dialog/oauth");
+    assert.equal(location.origin + location.pathname, "https://www.facebook.com/v26.0/dialog/oauth");
     assert.equal(location.searchParams.get("client_id"), "123456");
 
     const state = location.searchParams.get("state");

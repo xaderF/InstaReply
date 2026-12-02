@@ -3,16 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "description": "Instagram DM auto-responder MVP (Fastify + Prisma + OpenAI/Anthropic)",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "tsx watch apps/server/src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/apps/server/src/index.js",
     "test": "tsx --test tests/**/*.test.ts",
+    "typecheck": "tsc -p tsconfig.check.json",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:generate": "prisma generate",
     "perf:webhook": "tsx scripts/perf/webhookBench.ts",
-    "perf:webhook:resume": "tsx scripts/perf/webhookBench.ts --preset resume --out docs/perf/latest-webhook-bench.json"
+    "perf:webhook:resume": "tsx scripts/perf/webhookBench.ts --preset resume --out docs/perf/latest-webhook-bench.json",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

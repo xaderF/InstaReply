@@ -29,6 +29,9 @@ model Message {
   suggestedReply     String?
   thread             Thread           @relation(fields: [threadId], references: [id])
   deliveryLogs       DeliveryLog[]
+
+  @@index([receivedAt])
+  @@index([threadId, receivedAt])
 }
 
 model DeliveryLog {
@@ -39,6 +42,8 @@ model DeliveryLog {
   latencyMs Int?
   createdAt DateTime @default(now())
   message   Message  @relation(fields: [messageId], references: [id])
+
+  @@index([messageId])
 }
 
 model RawEvent {
@@ -55,6 +60,8 @@ model Contact {
   notes      String?
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
+
+  @@index([updatedAt])
 }
 
 model ReplyPolicy {

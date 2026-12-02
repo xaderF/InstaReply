@@ -46,7 +46,7 @@ test("InstagramGraphService sends message and returns Meta message_id", async ()
 
     assert.equal(result.messageId, "meta_msg_123");
     assert.ok(result.latencyMs >= 0);
-    assert.equal(capturedUrl, "https://graph.facebook.com/v20.0/ig_biz_123/messages");
+    assert.equal(capturedUrl, "https://graph.facebook.com/v26.0/ig_biz_123/messages");
     assert.match(capturedBody, /"messaging_product":"instagram"/);
     assert.match(capturedBody, /"recipient":\{"id":"user_42"\}/);
     assert.match(capturedBody, /"message":\{"text":"Hello from test"\}/);

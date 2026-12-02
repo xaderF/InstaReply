@@ -128,7 +128,8 @@ export function createWebhookWorker(deps: WorkerDeps) {
         igMessageId: job.messageId,
         threadId: thread.id,
         senderIgId: job.senderId,
-        direction: MessageDirection.IN,
+        // Echoes are messages the business sent (e.g. from the Instagram app), not the customer's.
+        direction: job.isEcho ? MessageDirection.OUT : MessageDirection.IN,
         text: job.text,
         receivedAt
       }
@@ -274,13 +275,15 @@ function eventToJob(
     return null;
   }
 
+  const isEcho = Boolean(event.message?.is_echo);
+
   return {
     messageId,
     senderId,
     text: event.message?.text ?? "",
     timestamp: event.timestamp ?? Date.now(),
     threadId: event.conversation?.id ?? `${entryId}_${senderId}`,
-    isFromSelfOrSystem:
-      Boolean(event.message?.is_echo) || event.sender?.id === event.recipient?.id
+    isEcho,
+    isFromSelfOrSystem: isEcho || event.sender?.id === event.recipient?.id
   };
 }

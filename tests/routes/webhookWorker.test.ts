@@ -46,6 +46,7 @@ function createJob(overrides: Partial<ParsedWebhookJob> = {}): ParsedWebhookJob 
     text: "How much does this cost?",
     timestamp: Date.now(),
     threadId: "thread_1",
+    isEcho: false,
     isFromSelfOrSystem: false,
     rawPayload: { object: "instagram", entry: [] },
     ...overrides
@@ -478,4 +479,44 @@ test("webhook worker falls back to LLM draft and records send errors", async () 
   assert.equal(inbound.suggestedReply, "LLM reply");
   assert.ok(db.deliveryLogs.some((log) => log.status === "ERROR"));
   assert.ok(db.deliveryLogs.some((log) => String(log.error).includes("Meta unavailable")));
+});
+
+test("webhook worker stores echoes of the business's own messages as OUT and doesn't reply", async () => {
+  const db = createWebhookPrismaMock();
+  let sendCount = 0;
+
+  const worker = createWebhookWorker({
+    env: createEnv(),
+    logger: createLoggerMock() as never,
+    prisma: db.prisma,
+    llm: {
+      generateDraft: async (): Promise<LlmDraft> => ({
+        intent: "general_question",
+        confidence: 0.9,
+        reply: "should not be drafted",
+        needs_human_approval: false
+      })
+    },
+    rules: { generateDraft: () => null },
+    ig: {
+      sendMessage: async () => {
+        sendCount += 1;
+        return { messageId: "out_1", latencyMs: 1 };
+      }
+    }
+  });
+
+  await worker(
+    createJob({
+      messageId: "mid_echo",
+      senderId: "ig_biz_id",
+      text: "Sent from the Instagram app",
+      isEcho: true,
+      isFromSelfOrSystem: true
+    })
+  );
+
+  assert.equal(db.messagesByIgId.get("mid_echo")?.direction, MessageDirection.OUT);
+  assert.equal(sendCount, 0);
+  assert.equal(db.deliveryLogs[0]?.status, "SKIPPED");
 });

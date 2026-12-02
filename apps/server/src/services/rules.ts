@@ -51,7 +51,23 @@ export class KeywordRulesService implements RulesService {
     return null;
   }
 
+  /**
+   * Whole-word match, so "cost" doesn't fire on "costume" or "order" on "border".
+   * Common suffixes are allowed ("costs", "orders", "returned", "shipping").
+   */
   private hasAny(text: string, keywords: string[]): boolean {
-    return keywords.some((keyword) => text.includes(keyword));
+    return keywords.some((keyword) => keywordPattern(keyword).test(text));
   }
+}
+
+const patternCache = new Map<string, RegExp>();
+
+function keywordPattern(keyword: string): RegExp {
+  let pattern = patternCache.get(keyword);
+  if (!pattern) {
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+    pattern = new RegExp(`\\b${escaped}(?:s|es|ed|ing)?\\b`, "i");
+    patternCache.set(keyword, pattern);
+  }
+  return pattern;
 }

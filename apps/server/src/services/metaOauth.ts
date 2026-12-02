@@ -1,8 +1,7 @@
 import { Env } from "../config/env";
+import { GRAPH_BASE_URL, GRAPH_VERSION, META_REQUEST_TIMEOUT_MS } from "./metaGraph";
 
 /** Helpers for Meta's OAuth flow (Facebook Login → Page → Instagram business account). */
-
-const GRAPH_VERSION = "v20.0";
 
 export const OAUTH_SCOPES = [
   "pages_show_list",
@@ -57,9 +56,9 @@ export async function exchangeCodeForToken(input: {
     code: input.code
   });
 
-  const response = await fetch(
-    `https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token?${params.toString()}`
-  );
+  const response = await fetch(`${GRAPH_BASE_URL}/oauth/access_token?${params.toString()}`, {
+    signal: AbortSignal.timeout(META_REQUEST_TIMEOUT_MS)
+  });
   const body = (await response.json().catch(() => ({}))) as MetaTokenResponse;
 
   if (!response.ok || !body.access_token) {
@@ -83,7 +82,9 @@ export async function fetchInstagramProfile(accessToken: string): Promise<{
     access_token: accessToken
   });
 
-  const response = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/accounts?${params}`);
+  const response = await fetch(`${GRAPH_BASE_URL}/me/accounts?${params}`, {
+    signal: AbortSignal.timeout(META_REQUEST_TIMEOUT_MS)
+  });
   const body = (await response.json().catch(() => ({}))) as MetaAccountsResponse;
 
   if (!response.ok) {

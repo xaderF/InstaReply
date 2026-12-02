@@ -4,6 +4,7 @@ import rawBody from "fastify-raw-body";
 import { loadEnv } from "./config/env";
 import { prisma } from "./db/prisma";
 import { registerAuth } from "./plugins/auth";
+import { registerSecurityHeaders } from "./plugins/securityHeaders";
 import { InMemoryQueue } from "./queue/inMemoryQueue";
 import { registerApiRoutes } from "./routes/api";
 import { registerConsoleRoutes } from "./routes/console";
@@ -26,6 +27,8 @@ async function bootstrap(): Promise<void> {
     encoding: "utf8",
     runFirst: true
   });
+
+  registerSecurityHeaders(app, { hsts: env.isProduction });
 
   // Registered before any route: every route needs a session unless it is listed as public.
   await registerAuth(app, { env });
@@ -70,7 +73,16 @@ async function bootstrap(): Promise<void> {
     })
   );
 
-  app.get("/health", async () => ({ ok: true }));
+  // Reports 503 when the database is unreachable, so a load balancer or uptime check notices.
+  app.get("/health", async (_request, reply) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      return { ok: true, database: "up" };
+    } catch (error) {
+      app.log.error({ error }, "Health check: database unreachable");
+      return reply.code(503).send({ ok: false, database: "down" });
+    }
+  });
   app.get("/", async (_request, reply) => reply.redirect("/app"));
 
   registerWebhookRoutes(app, { env, logger: app.log, queue });
@@ -82,8 +94,21 @@ async function bootstrap(): Promise<void> {
     await prisma.$disconnect();
   });
 
+  // Finish in-flight requests and close the database pool on Ctrl+C or a platform stop.
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => {
+      app.log.info({ signal }, "Shutting down");
+      app.close().then(
+        () => process.exit(0),
+        (error) => {
+          app.log.error({ error }, "Error during shutdown");
+          process.exit(1);
+        }
+      );
+    });
+  }
+
   await app.listen({ port: env.port, host: "0.0.0.0" });
-  app.log.info({ port: env.port }, "Server started");
 }
 
 bootstrap().catch((error) => {

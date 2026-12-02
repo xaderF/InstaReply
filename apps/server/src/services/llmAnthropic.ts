@@ -24,7 +24,8 @@ export class AnthropicLlmService implements LlmService {
   private readonly logger: FastifyBaseLogger;
 
   constructor(apiKey: string, model: string, logger: FastifyBaseLogger) {
-    this.client = new Anthropic({ apiKey });
+    // Bounded so one slow call can't hold up the webhook queue; on failure the fallback draft is used.
+    this.client = new Anthropic({ apiKey, timeout: 30_000, maxRetries: 1 });
     this.model = model;
     this.logger = logger;
   }
