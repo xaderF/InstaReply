@@ -1,4 +1,15 @@
 import { ConnectionStatus, InstagramConnection, PrismaClient } from "@prisma/client";
+import { decryptSecret, encryptSecret, isEncryptedSecret } from "../utils/crypto";
+
+/** Connection fields that are safe to return to the browser (never the access token). */
+export type PublicConnection = Omit<InstagramConnection, "accessToken" | "createdAt"> & {
+  hasAccessToken: boolean;
+};
+
+export function toPublicConnection(connection: InstagramConnection): PublicConnection {
+  const { accessToken, createdAt: _createdAt, ...rest } = connection;
+  return { ...rest, hasAccessToken: Boolean(accessToken) };
+}
 
 export async function getOrCreateInstagramConnection(
   prisma: PrismaClient
@@ -18,6 +29,7 @@ export async function getOrCreateInstagramConnection(
 
 export async function upsertConnectedInstagramConnection(
   prisma: PrismaClient,
+  encryptionKey: Buffer,
   input: {
     accessToken: string;
     igBusinessAccountId: string;
@@ -33,7 +45,7 @@ export async function upsertConnectedInstagramConnection(
     where: { id: record.id },
     data: {
       status: ConnectionStatus.CONNECTED,
-      accessToken: input.accessToken,
+      accessToken: encryptSecret(input.accessToken, encryptionKey),
       igBusinessAccountId: input.igBusinessAccountId,
       pageId: input.pageId ?? null,
       pageName: input.pageName ?? null,
@@ -43,6 +55,52 @@ export async function upsertConnectedInstagramConnection(
       lastError: null
     }
   });
+}
+
+/**
+ * Returns decrypted credentials for the active connection, or null when no account is
+ * connected. This is the only place the plaintext token leaves the database layer.
+ */
+export async function getConnectedCredentials(
+  prisma: PrismaClient,
+  encryptionKey: Buffer
+): Promise<{ accessToken: string; businessAccountId: string } | null> {
+  const connected = await prisma.instagramConnection.findFirst({
+    where: { status: ConnectionStatus.CONNECTED },
+    orderBy: { updatedAt: "desc" }
+  });
+
+  if (!connected?.accessToken || !connected.igBusinessAccountId) return null;
+
+  return {
+    accessToken: decryptSecret(connected.accessToken, encryptionKey),
+    businessAccountId: connected.igBusinessAccountId
+  };
+}
+
+/**
+ * One-time upgrade for rows saved before encryption existed: re-saves any plaintext
+ * token in encrypted form. Safe to run on every startup.
+ */
+export async function encryptLegacyTokens(
+  prisma: PrismaClient,
+  encryptionKey: Buffer
+): Promise<number> {
+  const rows = await prisma.instagramConnection.findMany({
+    where: { accessToken: { not: null } }
+  });
+
+  let updated = 0;
+  for (const row of rows) {
+    if (!row.accessToken || isEncryptedSecret(row.accessToken)) continue;
+    await prisma.instagramConnection.update({
+      where: { id: row.id },
+      data: { accessToken: encryptSecret(row.accessToken, encryptionKey) }
+    });
+    updated += 1;
+  }
+
+  return updated;
 }
 
 export async function markInstagramConnectionError(

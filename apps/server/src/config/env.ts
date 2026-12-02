@@ -3,46 +3,95 @@ import { z } from "zod";
 
 config();
 
-const envSchema = z.object({
-  PORT: z.coerce.number().default(3000),
-  DATABASE_URL: z.string().min(1),
-  APP_SECRET: z.string().min(1),
-  META_ACCESS_TOKEN: z.string().default(""),
-  META_IG_BUSINESS_ACCOUNT_ID: z.string().default(""),
-  META_APP_ID: z.string().default(""),
-  META_APP_SECRET: z.string().default(""),
-  META_APP_REDIRECT_URI: z.string().default(""),
-  LLM_PROVIDER: z.enum(["openai"]).default("openai"),
-  OPENAI_API_KEY: z.string().min(1),
-  OPENAI_MODEL: z.string().default("gpt-4.1-mini")
-});
+export const LLM_PROVIDERS = ["openai", "anthropic"] as const;
+export type LlmProvider = (typeof LLM_PROVIDERS)[number];
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.string().default("development"),
+    PORT: z.coerce.number().default(3000),
+    DATABASE_URL: z.string().min(1),
+    APP_SECRET: z.string().min(1),
+    META_VERIFY_TOKEN: z.string().min(1),
+    META_ACCESS_TOKEN: z.string().default(""),
+    META_IG_BUSINESS_ACCOUNT_ID: z.string().default(""),
+    META_APP_ID: z.string().default(""),
+    META_APP_SECRET: z.string().default(""),
+    META_APP_REDIRECT_URI: z.string().default(""),
+    ADMIN_PASSWORD: z.string().min(8, "ADMIN_PASSWORD must be at least 8 characters"),
+    SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
+    TOKEN_ENCRYPTION_KEY: z
+      .string()
+      .refine(
+        (value) => Buffer.from(value, "base64").length === 32,
+        "TOKEN_ENCRYPTION_KEY must be 32 bytes, base64-encoded (openssl rand -base64 32)"
+      ),
+    LLM_PROVIDER: z.enum(LLM_PROVIDERS).default("openai"),
+    OPENAI_API_KEY: z.string().default(""),
+    OPENAI_MODEL: z.string().default("gpt-4.1-mini"),
+    ANTHROPIC_API_KEY: z.string().default(""),
+    ANTHROPIC_MODEL: z.string().default("claude-opus-5-5")
+  })
+  .superRefine((value, ctx) => {
+    if (value.LLM_PROVIDER === "openai" && !value.OPENAI_API_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["OPENAI_API_KEY"],
+        message: "OPENAI_API_KEY is required when LLM_PROVIDER=openai"
+      });
+    }
+    if (value.LLM_PROVIDER === "anthropic" && !value.ANTHROPIC_API_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["ANTHROPIC_API_KEY"],
+        message: "ANTHROPIC_API_KEY is required when LLM_PROVIDER=anthropic"
+      });
+    }
+  });
 
 export type Env = {
+  isProduction: boolean;
   port: number;
   databaseUrl: string;
   appSecret: string;
+  metaVerifyToken: string;
   metaAccessToken: string;
   metaIgBusinessAccountId: string;
   metaAppId: string;
   metaAppSecret: string;
   metaAppRedirectUri: string;
-  llmProvider: "openai";
+  adminPassword: string;
+  sessionSecret: string;
+  /** 32-byte AES-256-GCM key used to encrypt stored access tokens. */
+  tokenEncryptionKey: Buffer;
+  llmProvider: LlmProvider;
   openaiApiKey: string;
   openaiModel: string;
+  anthropicApiKey: string;
+  anthropicModel: string;
 };
 
-const parsed = envSchema.parse(process.env);
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = envSchema.parse(source);
 
-export const env: Env = {
-  port: parsed.PORT,
-  databaseUrl: parsed.DATABASE_URL,
-  appSecret: parsed.APP_SECRET,
-  metaAccessToken: parsed.META_ACCESS_TOKEN,
-  metaIgBusinessAccountId: parsed.META_IG_BUSINESS_ACCOUNT_ID,
-  metaAppId: parsed.META_APP_ID,
-  metaAppSecret: parsed.META_APP_SECRET,
-  metaAppRedirectUri: parsed.META_APP_REDIRECT_URI,
-  llmProvider: parsed.LLM_PROVIDER,
-  openaiApiKey: parsed.OPENAI_API_KEY,
-  openaiModel: parsed.OPENAI_MODEL
-};
+  return {
+    isProduction: parsed.NODE_ENV === "production",
+    port: parsed.PORT,
+    databaseUrl: parsed.DATABASE_URL,
+    appSecret: parsed.APP_SECRET,
+    metaVerifyToken: parsed.META_VERIFY_TOKEN,
+    metaAccessToken: parsed.META_ACCESS_TOKEN,
+    metaIgBusinessAccountId: parsed.META_IG_BUSINESS_ACCOUNT_ID,
+    metaAppId: parsed.META_APP_ID,
+    metaAppSecret: parsed.META_APP_SECRET,
+    metaAppRedirectUri: parsed.META_APP_REDIRECT_URI,
+    adminPassword: parsed.ADMIN_PASSWORD,
+    sessionSecret: parsed.SESSION_SECRET,
+    tokenEncryptionKey: Buffer.from(parsed.TOKEN_ENCRYPTION_KEY, "base64"),
+    llmProvider: parsed.LLM_PROVIDER,
+    openaiApiKey: parsed.OPENAI_API_KEY,
+    openaiModel: parsed.OPENAI_MODEL,
+    anthropicApiKey: parsed.ANTHROPIC_API_KEY,
+    anthropicModel: parsed.ANTHROPIC_MODEL
+  };
+}

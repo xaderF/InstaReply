@@ -12,6 +12,8 @@ import { LlmService } from "../services/llm";
 import { ensurePolicy } from "../services/policy";
 import { RulesService } from "../services/rules";
 import { ParsedWebhookJob, MetaMessagingEvent, MetaWebhookPayload } from "../types/meta";
+import { safeEqual } from "../utils/crypto";
+import { toErrorMessage } from "../utils/errors";
 import { verifySignature } from "../utils/verifySignature";
 
 type WebhookRouteDeps = {
@@ -33,6 +35,29 @@ export function registerWebhookRoutes(
   app: FastifyInstance,
   deps: WebhookRouteDeps
 ): void {
+  // Meta's subscription handshake: when you save the callback URL in the Meta dashboard,
+  // Meta sends GET ?hub.mode=subscribe&hub.verify_token=...&hub.challenge=... and expects
+  // the challenge echoed back only if the verify token matches META_VERIFY_TOKEN.
+  app.get<{
+    Querystring: {
+      "hub.mode"?: string;
+      "hub.verify_token"?: string;
+      "hub.challenge"?: string;
+    };
+  }>("/webhook/instagram", async (request, reply) => {
+    const mode = request.query["hub.mode"];
+    const token = request.query["hub.verify_token"] ?? "";
+    const challenge = request.query["hub.challenge"];
+
+    if (mode === "subscribe" && challenge && safeEqual(token, deps.env.metaVerifyToken)) {
+      deps.logger.info("Webhook subscription verified");
+      return reply.code(200).type("text/plain").send(challenge);
+    }
+
+    deps.logger.warn({ mode }, "Webhook verification rejected");
+    return reply.code(403).send({ error: "Verification failed" });
+  });
+
   app.post<{ Body: MetaWebhookPayload }>(
     "/webhook/instagram",
     {
@@ -258,9 +283,4 @@ function eventToJob(
     isFromSelfOrSystem:
       Boolean(event.message?.is_echo) || event.sender?.id === event.recipient?.id
   };
-}
-
-function toErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
 }
