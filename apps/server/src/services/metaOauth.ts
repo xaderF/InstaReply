@@ -91,9 +91,7 @@ export async function fetchInstagramProfile(accessToken: string): Promise<{
     throw new Error(`Failed to fetch page accounts: ${response.status} ${JSON.stringify(body)}`);
   }
 
-  const page = (body.data ?? []).find(
-    (item) => item.instagram_business_account?.id && item.id
-  );
+  const page = (body.data ?? []).find((item) => item.instagram_business_account?.id && item.id);
 
   if (!page) {
     return {

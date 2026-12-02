@@ -30,12 +30,14 @@ This is intentionally an MVP, not a production-ready SaaS.
 
 ## Verified Status (December 2, 2026)
 
-- `npm run test` -> 61/61 passing
-- `npm run typecheck` (source, tests and scripts) and `npm run build` -> pass
+- `npm run test` -> 64/64 passing
+- `npm run test:coverage` -> 94% of lines, 85% of branches, 96% of functions
+- `npm run typecheck` (source, tests and scripts), `npm run lint`, `npm run format:check` and `npm run build` -> pass
 - `npm run perf:webhook` -> passes (quick benchmark)
 - `npx prisma migrate deploy` on a fresh Postgres 16 database -> applies `0_init` and `1_add_indexes`
-- Manual smoke test against a real server + database: login/logout, webhook verification, signed webhook ingestion, token encryption, `/health` returning 503 when the database is down, clean shutdown on SIGTERM
-- CI (GitHub Actions) runs typecheck, tests and build on every push and pull request
+- Manual smoke test against a real server + database: login/logout, webhook verification, signed webhook ingestion, token encryption, `/health` returning 503 when the database is down, clean shutdown on SIGTERM, demo seed data showing in the console
+- Docker image builds, applies migrations on start, serves the console, and shuts down cleanly on `docker stop`
+- CI (GitHub Actions) runs typecheck, lint, format check, tests and build on every push and pull request
 
 ## Prerequisites
 
@@ -111,8 +113,22 @@ npm run dev
 curl http://localhost:3000/health
 ```
 
-6. Open the console and sign in with `ADMIN_PASSWORD`:
+6. Optional: load demo data so the console isn't empty (fake contacts and conversations, no Instagram account needed; re-running replaces only the demo rows):
+```bash
+npm run seed
+```
+
+7. Open the console and sign in with `ADMIN_PASSWORD`:
 `http://localhost:3000/app`
+
+### Or run everything in Docker
+
+```bash
+cp .env.example .env   # then fill in the secrets
+docker compose up --build
+```
+
+This starts Postgres and the app on `http://localhost:3000`, and the app applies migrations on start. To add demo data, run `npm run seed` from your machine (Postgres is published on port 5432).
 
 ## How To Test Locally
 
@@ -120,7 +136,10 @@ curl http://localhost:3000/health
 
 ```bash
 npm run test
+npm run test:coverage
 npm run typecheck
+npm run lint
+npm run format:check
 npm run build
 npm run perf:webhook
 ```
@@ -162,13 +181,27 @@ curl "http://localhost:3000/webhook/instagram?hub.mode=subscribe&hub.verify_toke
 # -> 42
 ```
 
+## Deploy
+
+The `Dockerfile` builds a production image (multi-stage, runs as a non-root user). On start it applies pending migrations, then starts the server. It runs on any host that takes a Docker image, such as Render, Fly.io or Railway:
+
+1. Create a Postgres database on the host and set `DATABASE_URL`.
+2. Set the other environment variables from the table above. Generate fresh `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY` values for production rather than reusing local ones.
+3. Serve it over HTTPS. With `NODE_ENV=production` (the image default), session cookies are HTTPS-only, so login won't work over plain HTTP. Meta also requires an HTTPS webhook URL.
+4. Use `GET /health` as the health check: it returns 503 when the database is unreachable.
+5. In the Meta dashboard, set the webhook callback to `https://<your-domain>/webhook/instagram` with your `META_VERIFY_TOKEN`, and the OAuth redirect to `https://<your-domain>/oauth/meta/callback`.
+
 ## NPM Scripts
 
 - `npm run dev` - start dev server with watch mode
 - `npm run build` - compile TypeScript into `dist/`
 - `npm run start` - run compiled server
 - `npm run test` - run Node test suite via `tsx`
+- `npm run test:coverage` - run the tests with a coverage report
 - `npm run typecheck` - type-check source, tests and scripts
+- `npm run lint` - ESLint
+- `npm run format` / `npm run format:check` - Prettier
+- `npm run seed` - load demo contacts and conversations (refuses to run with `NODE_ENV=production`)
 - `npm run db:up` / `npm run db:down` - start/stop the local Postgres container
 - `npm run prisma:migrate` - create and apply a new migration in development
 - `npm run prisma:deploy` - apply existing migrations (fresh setup, CI, production)
@@ -226,7 +259,9 @@ apps/server/src/
   public/reactConsole.js      console UI
 prisma/schema.prisma
 prisma/migrations/
+scripts/seed.ts               demo data
 scripts/perf/webhookBench.ts
+Dockerfile, docker-compose.yml
 tests/
 docs/roadmap.md               feature plan
 ```

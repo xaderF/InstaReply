@@ -1,9 +1,4 @@
-import {
-  ContactSegment,
-  MessageDirection,
-  Prisma,
-  PrismaClient
-} from "@prisma/client";
+import { ContactSegment, MessageDirection, Prisma, PrismaClient } from "@prisma/client";
 import { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { Env } from "../config/env";
 import { InMemoryQueue } from "../queue/inMemoryQueue";
@@ -31,10 +26,7 @@ type WorkerDeps = {
   ig: IgService;
 };
 
-export function registerWebhookRoutes(
-  app: FastifyInstance,
-  deps: WebhookRouteDeps
-): void {
+export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRouteDeps): void {
   // Meta's subscription handshake: when you save the callback URL in the Meta dashboard,
   // Meta sends GET ?hub.mode=subscribe&hub.verify_token=...&hub.challenge=... and expects
   // the challenge echoed back only if the verify token matches META_VERIFY_TOKEN.
@@ -67,9 +59,7 @@ export function registerWebhookRoutes(
     },
     async (request, reply) => {
       const rawSignature = request.headers["x-hub-signature-256"];
-      const signature = Array.isArray(rawSignature)
-        ? rawSignature[0]
-        : rawSignature;
+      const signature = Array.isArray(rawSignature) ? rawSignature[0] : rawSignature;
       const rawBody = String((request as { rawBody?: string }).rawBody ?? "");
 
       if (!verifySignature(rawBody, signature, deps.env.appSecret)) {
@@ -94,9 +84,7 @@ export function registerWebhookRoutes(
 
 export function createWebhookWorker(deps: WorkerDeps) {
   return async (job: ParsedWebhookJob): Promise<void> => {
-    const receivedAt = Number.isFinite(job.timestamp)
-      ? new Date(job.timestamp)
-      : new Date();
+    const receivedAt = Number.isFinite(job.timestamp) ? new Date(job.timestamp) : new Date();
 
     await deps.prisma.rawEvent.upsert({
       where: { igMessageId: job.messageId },
@@ -163,7 +151,7 @@ export function createWebhookWorker(deps: WorkerDeps) {
           reply: policy.template.trim(),
           needs_human_approval: false
         }
-      : deps.rules.generateDraft(job.text) ?? (await deps.llm.generateDraft(job.text));
+      : (deps.rules.generateDraft(job.text) ?? (await deps.llm.generateDraft(job.text)));
 
     await deps.prisma.message.update({
       where: { id: inbound.id },

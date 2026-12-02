@@ -10,10 +10,7 @@ export function verifySignature(
   }
 
   const received = headerSignature.slice("sha256=".length).trim();
-  const expected = crypto
-    .createHmac("sha256", appSecret)
-    .update(rawBody, "utf8")
-    .digest("hex");
+  const expected = crypto.createHmac("sha256", appSecret).update(rawBody, "utf8").digest("hex");
 
   const receivedBuffer = Buffer.from(received, "hex");
   const expectedBuffer = Buffer.from(expected, "hex");

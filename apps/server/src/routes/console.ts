@@ -6,18 +6,32 @@ import { FastifyInstance } from "fastify";
  * Serves the React console. The console is a single static ES module that talks to the
  * JSON API in routes/api.ts. All of these routes sit behind the session check.
  */
-const REACT_CONSOLE_JS_PATH = path.resolve(
-  process.cwd(),
-  "apps/server/src/public/reactConsole.js"
-);
+// Resolved from this file, not the working directory, so the server can be started from
+// any folder. The build copies public/ next to the compiled routes/ (see package.json).
+export const REACT_CONSOLE_JS_PATH = path.resolve(__dirname, "../public/reactConsole.js");
 
-export function registerConsoleRoutes(app: FastifyInstance): void {
+type ConsoleRouteOptions = {
+  /** Read the file once and keep it in memory (production). Off in development so edits show on reload. */
+  cacheAssets?: boolean;
+};
+
+export function registerConsoleRoutes(
+  app: FastifyInstance,
+  options: ConsoleRouteOptions = {}
+): void {
+  let cachedSource: Promise<string> | undefined;
+  const loadConsoleSource = (): Promise<string> => {
+    if (!options.cacheAssets) return readFile(REACT_CONSOLE_JS_PATH, "utf8");
+    cachedSource ??= readFile(REACT_CONSOLE_JS_PATH, "utf8");
+    return cachedSource;
+  };
+
   app.get("/app", async (_request, reply) => {
     reply.type("text/html").send(renderConsoleShell());
   });
 
   app.get("/app/static/reactConsole.js", async (_request, reply) => {
-    const source = await readFile(REACT_CONSOLE_JS_PATH, "utf8");
+    const source = await loadConsoleSource();
     reply.type("application/javascript").send(source);
   });
 

@@ -242,7 +242,10 @@ function createWebhookPrismaMock(): {
   };
 }
 
-function createLoggerMock(): { info: (...args: unknown[]) => void; error: (...args: unknown[]) => void } {
+function createLoggerMock(): {
+  info: (...args: unknown[]) => void;
+  error: (...args: unknown[]) => void;
+} {
   return {
     info: () => undefined,
     error: () => undefined
@@ -253,20 +256,22 @@ test("webhook worker skips duplicate inbound message IDs", async () => {
   const db = createWebhookPrismaMock();
   const env = createEnv();
 
-  await (db.prisma as unknown as {
-    message: {
-      create: (args: {
-        data: {
-          igMessageId: string;
-          threadId: string;
-          senderIgId: string;
-          direction: MessageDirection;
-          text: string;
-          receivedAt: Date;
-        };
-      }) => Promise<StoredMessage>;
-    };
-  }).message.create({
+  await (
+    db.prisma as unknown as {
+      message: {
+        create: (args: {
+          data: {
+            igMessageId: string;
+            threadId: string;
+            senderIgId: string;
+            direction: MessageDirection;
+            text: string;
+            receivedAt: Date;
+          };
+        }) => Promise<StoredMessage>;
+      };
+    }
+  ).message.create({
     data: {
       igMessageId: "mid_duplicate",
       threadId: "thread_dup",

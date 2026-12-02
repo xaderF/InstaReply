@@ -36,7 +36,12 @@ function createPrismaMock(rows: Row[]) {
 
 test("connecting stores the token encrypted and credentials come back decrypted", async () => {
   const rows: Row[] = [
-    { id: "c1", status: ConnectionStatus.DISCONNECTED, accessToken: null, igBusinessAccountId: null }
+    {
+      id: "c1",
+      status: ConnectionStatus.DISCONNECTED,
+      accessToken: null,
+      igBusinessAccountId: null
+    }
   ];
   const prisma = createPrismaMock(rows);
 
@@ -54,7 +59,12 @@ test("connecting stores the token encrypted and credentials come back decrypted"
 
 test("getConnectedCredentials returns null when nothing is connected", async () => {
   const prisma = createPrismaMock([
-    { id: "c1", status: ConnectionStatus.DISCONNECTED, accessToken: null, igBusinessAccountId: null }
+    {
+      id: "c1",
+      status: ConnectionStatus.DISCONNECTED,
+      accessToken: null,
+      igBusinessAccountId: null
+    }
   ]);
   assert.equal(await getConnectedCredentials(prisma, KEY), null);
 });
@@ -62,8 +72,18 @@ test("getConnectedCredentials returns null when nothing is connected", async () 
 test("encryptLegacyTokens encrypts plaintext rows and leaves encrypted rows alone", async () => {
   const alreadyEncrypted = encryptSecret("new_token", KEY);
   const rows: Row[] = [
-    { id: "legacy", status: ConnectionStatus.CONNECTED, accessToken: "old_plain", igBusinessAccountId: "1" },
-    { id: "modern", status: ConnectionStatus.CONNECTED, accessToken: alreadyEncrypted, igBusinessAccountId: "2" }
+    {
+      id: "legacy",
+      status: ConnectionStatus.CONNECTED,
+      accessToken: "old_plain",
+      igBusinessAccountId: "1"
+    },
+    {
+      id: "modern",
+      status: ConnectionStatus.CONNECTED,
+      accessToken: alreadyEncrypted,
+      igBusinessAccountId: "2"
+    }
   ];
   const prisma = createPrismaMock(rows);
 

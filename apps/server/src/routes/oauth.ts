@@ -41,7 +41,10 @@ export function registerOauthRoutes(app: FastifyInstance, deps: OauthRouteDeps):
         deps.prisma,
         "OAuth cannot start: META_APP_ID or META_APP_SECRET is not configured."
       );
-      return redirectWithNotice(reply, "OAuth not configured. Add META_APP_ID and META_APP_SECRET.");
+      return redirectWithNotice(
+        reply,
+        "OAuth not configured. Add META_APP_ID and META_APP_SECRET."
+      );
     }
 
     const state = crypto.randomBytes(16).toString("hex");
@@ -75,7 +78,10 @@ export function registerOauthRoutes(app: FastifyInstance, deps: OauthRouteDeps):
       !safeEqual(request.query.state ?? "", storedState.value)
     ) {
       await markInstagramConnectionError(deps.prisma, "OAuth callback had an invalid state value.");
-      return redirectWithNotice(reply, "OAuth session expired or was invalid. Please try connecting again.");
+      return redirectWithNotice(
+        reply,
+        "OAuth session expired or was invalid. Please try connecting again."
+      );
     }
 
     if (request.query.error) {

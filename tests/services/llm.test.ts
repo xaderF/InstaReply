@@ -157,7 +157,11 @@ test("Anthropic service falls back on refusal, invalid output, or errors", async
   });
 
   const responses: Array<() => Promise<unknown>> = [
-    async () => ({ stop_reason: "refusal", stop_details: { category: "cyber" }, parsed_output: null }),
+    async () => ({
+      stop_reason: "refusal",
+      stop_details: { category: "cyber" },
+      parsed_output: null
+    }),
     async () => ({
       stop_reason: "end_turn",
       parsed_output: { intent: "pricing", confidence: 7, reply: "x", needs_human_approval: false }

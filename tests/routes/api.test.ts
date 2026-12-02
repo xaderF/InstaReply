@@ -2,12 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import cookie from "@fastify/cookie";
 import formbody from "@fastify/formbody";
-import {
-  ConnectionStatus,
-  ContactSegment,
-  MessageDirection,
-  PrismaClient
-} from "@prisma/client";
+import { ConnectionStatus, ContactSegment, MessageDirection, PrismaClient } from "@prisma/client";
 import Fastify, { FastifyInstance } from "fastify";
 import { Env } from "../../apps/server/src/config/env";
 import { registerApiRoutes } from "../../apps/server/src/routes/api";
@@ -121,7 +116,14 @@ function createPrismaMock() {
     message: {
       findMany: async () => [...messages.values()],
       findUnique: async ({ where }: { where: { id: string } }) => messages.get(where.id) ?? null,
-      create: async ({ data }: { data: Omit<MessageRecord, "id" | "intent" | "confidence" | "needsHumanApproval" | "suggestedReply"> }) => {
+      create: async ({
+        data
+      }: {
+        data: Omit<
+          MessageRecord,
+          "id" | "intent" | "confidence" | "needsHumanApproval" | "suggestedReply"
+        >;
+      }) => {
         const created: MessageRecord = {
           id: nextId("message"),
           intent: null,
@@ -342,7 +344,10 @@ test("GET /oauth/meta/start redirects to Meta with a state bound to a cookie", a
     assert.equal(response.statusCode, 302);
 
     const location = new URL(String(response.headers.location));
-    assert.equal(location.origin + location.pathname, "https://www.facebook.com/v26.0/dialog/oauth");
+    assert.equal(
+      location.origin + location.pathname,
+      "https://www.facebook.com/v26.0/dialog/oauth"
+    );
     assert.equal(location.searchParams.get("client_id"), "123456");
 
     const state = location.searchParams.get("state");
@@ -378,6 +383,110 @@ test("GET /oauth/meta/callback rejects a missing or mismatched state", async () 
     assert.match(String(mismatched.headers.location), /OAuth%20session%20expired/);
     assert.match(String(db.connection.lastError), /invalid state/);
   } finally {
+    await app.close();
+  }
+});
+
+test("the console script is served regardless of the working directory", async () => {
+  const db = createPrismaMock();
+  const originalCwd = process.cwd();
+  const app = await buildApp(db.prisma, createTestEnv());
+
+  try {
+    process.chdir("/");
+    const response = await app.inject({ method: "GET", url: "/app/static/reactConsole.js" });
+    assert.equal(response.statusCode, 200);
+    assert.match(String(response.headers["content-type"]), /javascript/);
+    assert.match(response.body, /createRoot/);
+  } finally {
+    process.chdir(originalCwd);
+    await app.close();
+  }
+});
+
+test("GET /oauth/meta/callback exchanges the code and stores the account with an encrypted token", async () => {
+  const db = createPrismaMock();
+  const env = createTestEnv({
+    metaAppId: "123456",
+    metaAppSecret: "top_secret",
+    metaAppRedirectUri: "https://demo.example.com/oauth/meta/callback"
+  });
+  const app = await buildApp(db.prisma, env);
+  const originalFetch = globalThis.fetch;
+  const requested: string[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    requested.push(url);
+    const body = url.includes("/oauth/access_token")
+      ? { access_token: "long_lived_token", token_type: "bearer", scope: "pages_show_list" }
+      : {
+          data: [
+            { id: "page_without_ig", name: "Other Page" },
+            {
+              id: "page_1",
+              name: "Demo Shop",
+              instagram_business_account: { id: "ig_biz_999", username: "demoshop" }
+            }
+          ]
+        };
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  }) as typeof fetch;
+
+  try {
+    const response = await app.inject({
+      method: "GET",
+      url: "/oauth/meta/callback?code=auth_code&state=good_state",
+      cookies: { ir_oauth_state: app.signCookie("good_state") }
+    });
+
+    assert.equal(response.statusCode, 302);
+    assert.match(String(response.headers.location), /Instagram%20connected%20successfully/);
+    assert.ok(requested[0].startsWith("https://graph.facebook.com/v26.0/oauth/access_token?"));
+    assert.match(requested[0], /code=auth_code/);
+    assert.ok(requested[1].startsWith("https://graph.facebook.com/v26.0/me/accounts?"));
+
+    assert.equal(db.connection.status, ConnectionStatus.CONNECTED);
+    assert.equal(db.connection.igBusinessAccountId, "ig_biz_999");
+    assert.equal(db.connection.pageName, "Demo Shop");
+    assert.equal(
+      decryptSecret(String(db.connection.accessToken), env.tokenEncryptionKey),
+      "long_lived_token"
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    await app.close();
+  }
+});
+
+test("GET /oauth/meta/callback records an error when no Instagram account is linked", async () => {
+  const db = createPrismaMock();
+  const env = createTestEnv({ metaAppId: "123456", metaAppSecret: "top_secret" });
+  const app = await buildApp(db.prisma, env);
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const body = String(input).includes("/oauth/access_token")
+      ? { access_token: "token" }
+      : { data: [{ id: "page_without_ig", name: "Other Page" }] };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const response = await app.inject({
+      method: "GET",
+      url: "/oauth/meta/callback?code=auth_code&state=s",
+      cookies: { ir_oauth_state: app.signCookie("s") }
+    });
+
+    assert.match(String(response.headers.location), /OAuth%20token%20exchange%20failed/);
+    assert.equal(db.connection.status, ConnectionStatus.ERROR);
+    assert.match(String(db.connection.lastError), /no instagram_business_account/);
+  } finally {
+    globalThis.fetch = originalFetch;
     await app.close();
   }
 });

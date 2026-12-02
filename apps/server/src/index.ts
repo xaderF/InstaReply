@@ -86,7 +86,7 @@ async function bootstrap(): Promise<void> {
   app.get("/", async (_request, reply) => reply.redirect("/app"));
 
   registerWebhookRoutes(app, { env, logger: app.log, queue });
-  registerConsoleRoutes(app);
+  registerConsoleRoutes(app, { cacheAssets: env.isProduction });
   registerApiRoutes(app, { prisma, ig, env, logger: app.log });
   registerOauthRoutes(app, { prisma, env, logger: app.log });
 
@@ -112,7 +112,6 @@ async function bootstrap(): Promise<void> {
 }
 
 bootstrap().catch((error) => {
-  // eslint-disable-next-line no-console
   console.error(error);
   process.exit(1);
 });

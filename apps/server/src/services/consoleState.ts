@@ -1,10 +1,6 @@
 import { ContactSegment, MessageDirection, PrismaClient } from "@prisma/client";
 import { Env } from "../config/env";
-import {
-  getOrCreateInstagramConnection,
-  PublicConnection,
-  toPublicConnection
-} from "./connection";
+import { getOrCreateInstagramConnection, PublicConnection, toPublicConnection } from "./connection";
 import { ensureAllPolicies } from "./policy";
 
 /** Everything the console needs on load, assembled into one JSON payload. */
@@ -45,9 +41,7 @@ export async function loadConsoleState(prisma: PrismaClient): Promise<ConsoleSta
     orderBy: { updatedAt: "desc" },
     take: 50
   });
-  const segmentBySender = new Map(
-    contacts.map((contact) => [contact.senderIgId, contact.segment])
-  );
+  const segmentBySender = new Map(contacts.map((contact) => [contact.senderIgId, contact.segment]));
   const recentMessages = await prisma.message.findMany({
     orderBy: { receivedAt: "desc" },
     take: 500
@@ -152,10 +146,7 @@ export async function loadConsoleState(prisma: PrismaClient): Promise<ConsoleSta
   };
 }
 
-export async function resolveOutboundSenderId(
-  prisma: PrismaClient,
-  env: Env
-): Promise<string> {
+export async function resolveOutboundSenderId(prisma: PrismaClient, env: Env): Promise<string> {
   const connection = await prisma.instagramConnection.findFirst({
     where: { status: "CONNECTED" },
     orderBy: { updatedAt: "desc" }

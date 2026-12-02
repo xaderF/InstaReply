@@ -62,7 +62,11 @@ test("protected pages redirect to login and API routes return 401", async () => 
     assert.equal(post.statusCode, 401);
 
     const unknown = await app.inject({ url: "/not-a-route" });
-    assert.equal(unknown.statusCode, 302, "unknown paths should not reveal 404 vs 200 before login");
+    assert.equal(
+      unknown.statusCode,
+      302,
+      "unknown paths should not reveal 404 vs 200 before login"
+    );
   } finally {
     await app.close();
   }
@@ -74,7 +78,10 @@ test("wrong password is rejected and sets no session", async () => {
     const response = await login(app, "wrong-password");
     assert.equal(response.statusCode, 401);
     assert.match(response.body, /Incorrect password/);
-    assert.equal(response.cookies.find((c) => c.name === SESSION_COOKIE), undefined);
+    assert.equal(
+      response.cookies.find((c) => c.name === SESSION_COOKIE),
+      undefined
+    );
   } finally {
     await app.close();
   }

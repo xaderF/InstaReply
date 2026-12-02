@@ -1,6 +1,22 @@
-# Local Postgres for development: `npm run db:up`, then `npm run prisma:deploy`.
-# Matches the DATABASE_URL in .env.example.
+# Local development:
+#   npm run db:up            Postgres only (run the server with `npm run dev`)
+#   docker compose up --build  Postgres + the app container on http://localhost:3000
+# The db service matches the DATABASE_URL in .env.example.
 services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      # Inside Compose the database is reachable by its service name, not localhost.
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/instareply?schema=public
+      # Plain HTTP locally, so session cookies can't be Secure-only. Remove behind HTTPS.
+      NODE_ENV: development
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
   db:
     image: postgres:16-alpine
     environment:

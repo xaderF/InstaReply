@@ -56,10 +56,7 @@ export class InstagramGraphService implements IgService {
     });
 
     const latencyMs = Date.now() - startedAt;
-    const body = (await response.json().catch(() => ({}))) as Record<
-      string,
-      unknown
-    >;
+    const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
 
     if (!response.ok) {
       const errorMessage = JSON.stringify(body);

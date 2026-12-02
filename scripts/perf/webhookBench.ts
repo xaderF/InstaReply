@@ -97,11 +97,10 @@ async function main(): Promise<void> {
   const results: ScenarioResult[] = [];
 
   for (const scenario of scenarios) {
-    // eslint-disable-next-line no-console
     console.log(`Running scenario "${scenario.name}"...`);
     const result = await runScenario(scenario);
     results.push(result);
-    // eslint-disable-next-line no-console
+
     console.log(
       [
         `  successRate=${(result.successRate * 100).toFixed(2)}%`,
@@ -123,10 +122,9 @@ async function main(): Promise<void> {
     const outPath = path.resolve(args.out);
     await fs.mkdir(path.dirname(outPath), { recursive: true });
     await fs.writeFile(outPath, JSON.stringify(report, null, 2), "utf8");
-    // eslint-disable-next-line no-console
+
     console.log(`Saved benchmark report to ${outPath}`);
   } else {
-    // eslint-disable-next-line no-console
     console.log(JSON.stringify(report, null, 2));
   }
 }
@@ -355,9 +353,7 @@ function percentile(sortedValues: number[], percentileRank: number): number {
     return sortedValues[lowerIndex];
   }
   const weight = position - lowerIndex;
-  return (
-    sortedValues[lowerIndex] + (sortedValues[upperIndex] - sortedValues[lowerIndex]) * weight
-  );
+  return sortedValues[lowerIndex] + (sortedValues[upperIndex] - sortedValues[lowerIndex]) * weight;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -434,7 +430,6 @@ function parseArgs(argv: string[]): CliArgs {
 }
 
 void main().catch((error) => {
-  // eslint-disable-next-line no-console
   console.error(error);
   process.exit(1);
 });

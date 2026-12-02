@@ -55,10 +55,7 @@ export class OpenAiLlmService implements LlmService {
   }
 }
 
-export function createLlmService(
-  env: Env,
-  logger: FastifyBaseLogger
-): LlmService {
+export function createLlmService(env: Env, logger: FastifyBaseLogger): LlmService {
   switch (env.llmProvider) {
     case "openai":
       return new OpenAiLlmService(env.openaiApiKey, env.openaiModel, logger);

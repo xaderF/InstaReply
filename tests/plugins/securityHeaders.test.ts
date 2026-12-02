@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import Fastify from "fastify";
-import { registerSecurityHeaders, SECURITY_HEADERS } from "../../apps/server/src/plugins/securityHeaders";
+import {
+  registerSecurityHeaders,
+  SECURITY_HEADERS
+} from "../../apps/server/src/plugins/securityHeaders";
 
 test("security headers are set on every response; HSTS only when enabled", async () => {
   for (const hsts of [false, true]) {

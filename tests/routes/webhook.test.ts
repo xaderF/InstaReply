@@ -11,10 +11,7 @@ import { registerWebhookRoutes } from "../../apps/server/src/routes/webhook";
 import { ParsedWebhookJob } from "../../apps/server/src/types/meta";
 
 function sign(rawBodyValue: string, appSecret: string): string {
-  const digest = crypto
-    .createHmac("sha256", appSecret)
-    .update(rawBodyValue, "utf8")
-    .digest("hex");
+  const digest = crypto.createHmac("sha256", appSecret).update(rawBodyValue, "utf8").digest("hex");
   return `sha256=${digest}`;
 }
 
@@ -22,7 +19,10 @@ function createEnv(appSecret: string): Env {
   return createTestEnv({ appSecret });
 }
 
-async function buildApp(queue: InMemoryQueue<ParsedWebhookJob>, env: Env): Promise<FastifyInstance> {
+async function buildApp(
+  queue: InMemoryQueue<ParsedWebhookJob>,
+  env: Env
+): Promise<FastifyInstance> {
   const app = Fastify();
   await app.register(formbody);
   await app.register(rawBody, {

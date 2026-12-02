@@ -32,7 +32,7 @@ function loadStoredValue(key, fallback) {
     const raw = window.localStorage.getItem(key);
     if (!raw) return fallback;
     return JSON.parse(raw);
-  } catch (_error) {
+  } catch {
     return fallback;
   }
 }
@@ -40,7 +40,7 @@ function loadStoredValue(key, fallback) {
 function saveStoredValue(key, value) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
-  } catch (_error) {
+  } catch {
     // Ignore write failures.
   }
 }
@@ -221,16 +221,18 @@ function App() {
 
     <section className="card">
       <h2>Latest Message</h2>
-      ${latestMessage
-        ? html`
-            <div className="stack">
-              <p><strong>Sender:</strong> ${latestMessage.senderIgId}</p>
-              <p><strong>Segment:</strong> ${latestMessage.segment}</p>
-              <p><strong>Received:</strong> ${formatTimestamp(latestMessage.receivedAt)}</p>
-              <p><strong>Text:</strong> ${latestMessage.text}</p>
-            </div>
-          `
-        : html`<p className="muted">No messages yet.</p>`}
+      ${
+        latestMessage
+          ? html`
+              <div className="stack">
+                <p><strong>Sender:</strong> ${latestMessage.senderIgId}</p>
+                <p><strong>Segment:</strong> ${latestMessage.segment}</p>
+                <p><strong>Received:</strong> ${formatTimestamp(latestMessage.receivedAt)}</p>
+                <p><strong>Text:</strong> ${latestMessage.text}</p>
+              </div>
+            `
+          : html`<p className="muted">No messages yet.</p>`
+      }
     </section>
 
     <section className="card">
@@ -248,23 +250,27 @@ function App() {
           </tr>
         </thead>
         <tbody>
-          ${data.accountSummaries.length === 0
-            ? html`<tr><td colspan="6">No interaction history yet.</td></tr>`
-            : data.accountSummaries.map(
-                (summary) => html`
-                  <tr key=${summary.senderIgId}>
-                    <td>${summary.senderIgId}</td>
-                    <td>${summary.segment}</td>
-                    <td>${summary.inboundCount}</td>
-                    <td>
-                      ${formatTimestamp(summary.lastInboundAt)}
-                      <div className="muted">${summary.lastInboundText || "No text"}</div>
-                    </td>
-                    <td>${formatTimestamp(summary.lastAutomatedReplyAt)}</td>
-                    <td>${formatElapsed(summary.lastAutomatedReplyAt)}</td>
-                  </tr>
-                `
-              )}
+          ${
+            data.accountSummaries.length === 0
+              ? html`<tr>
+                  <td colspan="6">No interaction history yet.</td>
+                </tr>`
+              : data.accountSummaries.map(
+                  (summary) => html`
+                    <tr key=${summary.senderIgId}>
+                      <td>${summary.senderIgId}</td>
+                      <td>${summary.segment}</td>
+                      <td>${summary.inboundCount}</td>
+                      <td>
+                        ${formatTimestamp(summary.lastInboundAt)}
+                        <div className="muted">${summary.lastInboundText || "No text"}</div>
+                      </td>
+                      <td>${formatTimestamp(summary.lastAutomatedReplyAt)}</td>
+                      <td>${formatElapsed(summary.lastAutomatedReplyAt)}</td>
+                    </tr>
+                  `
+                )
+          }
         </tbody>
       </table>
     </section>
@@ -325,7 +331,9 @@ function App() {
                       defaultValue=${policy.template || ""}
                       placeholder="Optional template"
                     ></textarea>
-                    <button className="btn secondary" type="submit" disabled=${busy}>Save Policy</button>
+                    <button className="btn secondary" type="submit" disabled=${busy}>
+                      Save Policy
+                    </button>
                   </form>
                 </td>
               </tr>
@@ -349,58 +357,69 @@ function App() {
           </tr>
         </thead>
         <tbody>
-          ${data.messages.length === 0
-            ? html`<tr><td colspan="5">No inbound messages yet.</td></tr>`
-            : data.messages.map(
-                (message) => html`
-                  <tr key=${message.id}>
-                    <td>${message.senderIgId}</td>
-                    <td>${senderSegmentLookup.get(message.senderIgId) || "STRANGER"}</td>
-                    <td>${message.text}</td>
-                    <td>
-                      ${message.intent || "n/a"} (${typeof message.confidence === "number"
-                        ? message.confidence.toFixed(2)
-                        : "n/a"})
-                    </td>
-                    <td>
-                      <form
-                        className="stack"
-                        onSubmit=${(event) => {
-                          event.preventDefault();
-                          const reply = String(draftReplies[message.id] || "").trim();
-                          if (!reply) {
-                            setNotice("Reply text cannot be empty.");
-                            return;
-                          }
-                          void doAction(
-                            () =>
-                              requestJSON("/api/app/send", {
-                                method: "POST",
-                                body: JSON.stringify({
-                                  messageId: message.id,
-                                  reply
-                                })
-                              }),
-                            "Reply sent."
-                          );
-                        }}
-                      >
-                        <textarea
-                          value=${draftReplies[message.id] || ""}
-                          onInput=${(event) =>
-                            setDraftReplies((current) => ({
-                              ...current,
-                              [message.id]: event.target.value
-                            }))}
-                        ></textarea>
-                        <button className="btn secondary" type="submit" disabled=${busy || !connected}>
-                          ${connected ? "Send Reply" : "Connect Instagram First"}
-                        </button>
-                      </form>
-                    </td>
-                  </tr>
-                `
-              )}
+          ${
+            data.messages.length === 0
+              ? html`<tr>
+                  <td colspan="5">No inbound messages yet.</td>
+                </tr>`
+              : data.messages.map(
+                  (message) => html`
+                    <tr key=${message.id}>
+                      <td>${message.senderIgId}</td>
+                      <td>${senderSegmentLookup.get(message.senderIgId) || "STRANGER"}</td>
+                      <td>${message.text}</td>
+                      <td>
+                        ${message.intent || "n/a"}
+                        (${
+                          typeof message.confidence === "number"
+                            ? message.confidence.toFixed(2)
+                            : "n/a"
+                        })
+                      </td>
+                      <td>
+                        <form
+                          className="stack"
+                          onSubmit=${(event) => {
+                            event.preventDefault();
+                            const reply = String(draftReplies[message.id] || "").trim();
+                            if (!reply) {
+                              setNotice("Reply text cannot be empty.");
+                              return;
+                            }
+                            void doAction(
+                              () =>
+                                requestJSON("/api/app/send", {
+                                  method: "POST",
+                                  body: JSON.stringify({
+                                    messageId: message.id,
+                                    reply
+                                  })
+                                }),
+                              "Reply sent."
+                            );
+                          }}
+                        >
+                          <textarea
+                            value=${draftReplies[message.id] || ""}
+                            onInput=${(event) =>
+                              setDraftReplies((current) => ({
+                                ...current,
+                                [message.id]: event.target.value
+                              }))}
+                          ></textarea>
+                          <button
+                            className="btn secondary"
+                            type="submit"
+                            disabled=${busy || !connected}
+                          >
+                            ${connected ? "Send Reply" : "Connect Instagram First"}
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  `
+                )
+          }
         </tbody>
       </table>
     </section>
@@ -442,40 +461,46 @@ function App() {
           </tr>
         </thead>
         <tbody>
-          ${data.contacts.length === 0
-            ? html`<tr><td colspan="2">No contacts yet.</td></tr>`
-            : data.contacts.map(
-                (contact) => html`
-                  <tr key=${contact.senderIgId}>
-                    <td>${contact.senderIgId}</td>
-                    <td>
-                      <form
-                        className="row"
-                        onSubmit=${(event) => {
-                          event.preventDefault();
-                          const form = new FormData(event.currentTarget);
-                          void doAction(
-                            () =>
-                              requestJSON("/api/app/contact-segment", {
-                                method: "POST",
-                                body: JSON.stringify({
-                                  senderIgId: contact.senderIgId,
-                                  segment: String(form.get("segment") || "")
-                                })
-                              }),
-                            "Contact segment saved."
-                          );
-                        }}
-                      >
-                        <select name="segment" defaultValue=${contact.segment}>
-                          ${SEGMENTS.map((segment) => html`<option value=${segment}>${segment}</option>`)}
-                        </select>
-                        <button className="btn secondary" type="submit" disabled=${busy}>Update</button>
-                      </form>
-                    </td>
-                  </tr>
-                `
-              )}
+          ${
+            data.contacts.length === 0
+              ? html`<tr>
+                  <td colspan="2">No contacts yet.</td>
+                </tr>`
+              : data.contacts.map(
+                  (contact) => html`
+                    <tr key=${contact.senderIgId}>
+                      <td>${contact.senderIgId}</td>
+                      <td>
+                        <form
+                          className="row"
+                          onSubmit=${(event) => {
+                            event.preventDefault();
+                            const form = new FormData(event.currentTarget);
+                            void doAction(
+                              () =>
+                                requestJSON("/api/app/contact-segment", {
+                                  method: "POST",
+                                  body: JSON.stringify({
+                                    senderIgId: contact.senderIgId,
+                                    segment: String(form.get("segment") || "")
+                                  })
+                                }),
+                              "Contact segment saved."
+                            );
+                          }}
+                        >
+                          <select name="segment" defaultValue=${contact.segment}>
+                            ${SEGMENTS.map((segment) => html`<option value=${segment}>${segment}</option>`)}
+                          </select>
+                          <button className="btn secondary" type="submit" disabled=${busy}>
+                            Update
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  `
+                )
+          }
         </tbody>
       </table>
     </section>
@@ -490,9 +515,14 @@ function App() {
           <span className=${`status-pill ${statusTone}`}>${data.connection.status}</span>
         </p>
         <p><strong>IG Business ID:</strong> ${data.connection.igBusinessAccountId || "Not set"}</p>
-        <p><strong>Page:</strong> ${data.connection.pageName || "Not set"} (${data.connection.pageId || "n/a"})</p>
+        <p>
+          <strong>Page:</strong> ${data.connection.pageName || "Not set"}
+          (${data.connection.pageId || "n/a"})
+        </p>
         <p><strong>Connected At:</strong> ${formatTimestamp(data.connection.connectedAt)}</p>
-        <p><strong>OAuth Redirect:</strong> ${data.oauth.configuredRedirect || "Inferred from host"}</p>
+        <p>
+          <strong>OAuth Redirect:</strong> ${data.oauth.configuredRedirect || "Inferred from host"}
+        </p>
         <p><strong>Last Error:</strong> ${data.connection.lastError || "None"}</p>
       </div>
 
@@ -515,9 +545,13 @@ function App() {
         </button>
       </div>
 
-      ${data.oauth.ready
-        ? null
-        : html`<p className="muted">OAuth requires META_APP_ID and META_APP_SECRET in your environment.</p>`}
+      ${
+        data.oauth.ready
+          ? null
+          : html`<p className="muted">
+              OAuth requires META_APP_ID and META_APP_SECRET in your environment.
+            </p>`
+      }
 
       <h3>Manual Connection (Local Demo)</h3>
       <form
@@ -546,7 +580,9 @@ function App() {
           <input name="pageId" placeholder="Page ID (optional)" />
           <input name="pageName" placeholder="Page name (optional)" />
         </div>
-        <button className="btn secondary" type="submit" disabled=${busy}>Save Manual Connection</button>
+        <button className="btn secondary" type="submit" disabled=${busy}>
+          Save Manual Connection
+        </button>
       </form>
     </section>
   `;
@@ -902,7 +938,9 @@ function App() {
     <main className="shell">
       <section className="hero">
         <h1>InstaReply Console</h1>
-        <p>App-style interface for Instagram connection, message automation, and audience control.</p>
+        <p>
+          App-style interface for Instagram connection, message automation, and audience control.
+        </p>
         <div className="top-actions">
           <form method="post" action="/logout">
             <button className="btn secondary" type="submit">Sign out</button>
