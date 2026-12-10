@@ -143,7 +143,7 @@ export class AnalyticsService {
           SELECT source::text AS source, count(*)::int AS count
           FROM "ReplyDraft"
           WHERE status <> 'SUPERSEDED' AND ${inRange(Prisma.sql`"createdAt"`)}
-          GROUP BY source ORDER BY count DESC`,
+          GROUP BY source ORDER BY count DESC, source`,
 
         prisma.$queryRaw<Array<{ intent: string; count: number }>>`
           SELECT intent, count(*)::int AS count

@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -49,4 +51,17 @@ export async function resetDatabase(prisma: PrismaClient): Promise<void> {
 
   const list = tables.map(({ tablename }) => `"public"."${tablename}"`).join(", ");
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+}
+
+/**
+ * Re-runs the rule seed from migration 4_reply_rules (resetDatabase empties it), so tests use
+ * exactly the rules a fresh deploy gets.
+ */
+export async function seedDefaultRules(prisma: PrismaClient): Promise<void> {
+  const sql = readFileSync(
+    path.resolve(__dirname, "../../prisma/migrations/4_reply_rules/migration.sql"),
+    "utf8"
+  );
+  const insert = sql.slice(sql.indexOf('INSERT INTO "ReplyRule"'));
+  await prisma.$executeRawUnsafe(insert);
 }

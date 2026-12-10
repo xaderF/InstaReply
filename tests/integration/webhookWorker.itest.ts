@@ -9,16 +9,19 @@ import {
 } from "@prisma/client";
 import { createWebhookWorker } from "../../apps/server/src/routes/webhook";
 import { IgService } from "../../apps/server/src/services/ig";
-import { StaticRulesService } from "../../apps/server/src/services/rules";
+import { DbRulesService } from "../../apps/server/src/services/rules";
 import { LlmDraft } from "../../apps/server/src/types/llm";
 import { ParsedWebhookJob } from "../../apps/server/src/types/meta";
 import { createTestEnv } from "../helpers/env";
-import { createTestPrisma, resetDatabase } from "./db";
+import { createTestPrisma, resetDatabase, seedDefaultRules } from "./db";
 
 const prisma = createTestPrisma();
 const silentLogger = { info() {}, warn() {}, error() {} } as never;
 
-beforeEach(() => resetDatabase(prisma));
+beforeEach(async () => {
+  await resetDatabase(prisma);
+  await seedDefaultRules(prisma);
+});
 after(() => prisma.$disconnect());
 
 let jobCounter = 0;
@@ -50,7 +53,7 @@ function setup(opts: { llmDraft?: LlmDraft; igFails?: boolean } = {}) {
     env: createTestEnv(),
     logger: silentLogger,
     prisma,
-    rules: new StaticRulesService(),
+    rules: new DbRulesService(prisma),
     llm: {
       generateDraft: async () =>
         opts.llmDraft ?? {
@@ -158,4 +161,16 @@ test("duplicates, empty messages and echoes get no draft", async () => {
   assert.equal(await prisma.replyDraft.count(), 1);
   const echo = await prisma.message.findFirstOrThrow({ where: { text: "sent from the app" } });
   assert.equal(echo.direction, MessageDirection.OUT);
+});
+
+test("a rule draft is linked to its rule and counted", async () => {
+  const { worker } = setup();
+  const incoming = job({ text: "Where is my delivery?" });
+  await worker(incoming);
+
+  const draft = await draftFor(incoming.messageId);
+  assert.equal(draft.ruleId, "rule_shipping");
+  const rule = await prisma.replyRule.findUniqueOrThrow({ where: { id: "rule_shipping" } });
+  assert.equal(rule.timesMatched, 1);
+  assert.ok(rule.lastMatchedAt);
 });

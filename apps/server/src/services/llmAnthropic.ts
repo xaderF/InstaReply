@@ -95,10 +95,10 @@ export class AnthropicLlmService implements LlmService {
     const call = {
       ...base,
       model: response.model || this.model,
-      inputTokens: usage.input_tokens,
-      outputTokens: usage.output_tokens,
-      cacheReadTokens: usage.cache_read_input_tokens ?? null,
-      cacheWriteTokens: usage.cache_creation_input_tokens ?? null,
+      inputTokens: usage?.input_tokens ?? null,
+      outputTokens: usage?.output_tokens ?? null,
+      cacheReadTokens: usage?.cache_read_input_tokens ?? null,
+      cacheWriteTokens: usage?.cache_creation_input_tokens ?? null,
       latencyMs
     };
 
