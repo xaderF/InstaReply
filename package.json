@@ -12,6 +12,7 @@
     "start": "node dist/apps/server/src/index.js",
     "test": "tsx --test tests/**/*.test.ts",
     "test:coverage": "tsx --test --experimental-test-coverage --test-coverage-exclude='tests/**' --test-coverage-exclude='node_modules/**' 'tests/**/*.test.ts'",
+    "test:integration": "tsx --test --test-concurrency=1 'tests/integration/**/*.itest.ts'",
     "typecheck": "tsc -p tsconfig.check.json",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -23,7 +24,9 @@
     "perf:webhook": "tsx scripts/perf/webhookBench.ts",
     "perf:webhook:resume": "tsx scripts/perf/webhookBench.ts --preset resume --out docs/perf/latest-webhook-bench.json",
     "db:up": "docker compose up -d db",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "db:test:up": "docker compose -f docker-compose.test.yml up -d --wait",
+    "db:test:down": "docker compose -f docker-compose.test.yml down"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

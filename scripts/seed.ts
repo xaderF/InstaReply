@@ -9,7 +9,14 @@
  * can cause a real message to be sent.
  */
 import "dotenv/config";
-import { ContactSegment, MessageDirection, PrismaClient } from "@prisma/client";
+import {
+  ContactSegment,
+  DraftSource,
+  DraftStatus,
+  HoldReason,
+  MessageDirection,
+  PrismaClient
+} from "@prisma/client";
 import { ensureAllPolicies } from "../apps/server/src/services/policy";
 
 export const DEMO_PREFIX = "demo_";
@@ -23,6 +30,8 @@ type DemoMessage = {
   confidence?: number;
   suggestedReply?: string;
   needsHumanApproval?: boolean;
+  /** The ReplyDraft for an inbound message: what the inbox shows. */
+  draft?: { status: DraftStatus; holdReason?: HoldReason; source?: DraftSource };
   /** Delivery outcome recorded for this message. */
   log?: { status: "SENT" | "SKIPPED" | "ERROR"; error?: string; latencyMs?: number };
 };
@@ -44,6 +53,7 @@ export const DEMO_CONVERSATIONS: DemoConversation[] = [
       {
         minutesAgo: 14,
         direction: MessageDirection.IN,
+        draft: { status: DraftStatus.AUTO_SENT, source: DraftSource.RULE },
         text: "Hi! How much is the large tote?",
         intent: "pricing",
         confidence: 0.95,
@@ -71,6 +81,7 @@ export const DEMO_CONVERSATIONS: DemoConversation[] = [
         confidence: 0.88,
         suggestedReply:
           "I can help with your order. Please share your order number and a short description of the issue.",
+        draft: { status: DraftStatus.PENDING, holdReason: HoldReason.POLICY_NO_AUTOSEND },
         log: { status: "SKIPPED", error: "Policy: auto-send disabled for segment VIP" }
       }
     ]
@@ -82,6 +93,7 @@ export const DEMO_CONVERSATIONS: DemoConversation[] = [
       {
         minutesAgo: 180,
         direction: MessageDirection.IN,
+        draft: { status: DraftStatus.AUTO_SENT, source: DraftSource.RULE },
         text: "My package says delivered but I can't find it",
         intent: "shipping",
         confidence: 0.9,
@@ -102,6 +114,7 @@ export const DEMO_CONVERSATIONS: DemoConversation[] = [
         confidence: 0.55,
         suggestedReply: "Thanks! Let me look into order #48213 and get back to you shortly.",
         needsHumanApproval: true,
+        draft: { status: DraftStatus.PENDING, holdReason: HoldReason.LOW_CONFIDENCE },
         log: { status: "SKIPPED", error: "Guardrail: low confidence or human approval required" }
       }
     ]
@@ -117,6 +130,7 @@ export const DEMO_CONVERSATIONS: DemoConversation[] = [
         intent: "general_question",
         confidence: 0.82,
         suggestedReply: "Thank you so much! Yes, we'll be there Saturday from 10 to 4.",
+        draft: { status: DraftStatus.PENDING, holdReason: HoldReason.POLICY_NO_AUTOSEND },
         log: { status: "SKIPPED", error: "Policy: auto-send disabled for segment FRIEND" }
       }
     ]
@@ -128,6 +142,7 @@ export const DEMO_CONVERSATIONS: DemoConversation[] = [
       {
         minutesAgo: 1440,
         direction: MessageDirection.IN,
+        draft: { status: DraftStatus.AUTO_SENT, source: DraftSource.RULE },
         text: "I'd like a refund, the strap broke after a week",
         intent: "refund",
         confidence: 0.9,
@@ -147,13 +162,14 @@ export const DEMO_CONVERSATIONS: DemoConversation[] = [
     segment: ContactSegment.STRANGER,
     messages: [
       {
-        minutesAgo: 2880,
+        minutesAgo: 95,
         direction: MessageDirection.IN,
         text: "Do you ship to Canada?",
         intent: "shipping",
         confidence: 0.9,
         suggestedReply:
           "Happy to help with shipping updates. Send your order number and I'll check status and ETA for you.",
+        draft: { status: DraftStatus.FAILED, source: DraftSource.RULE },
         log: { status: "ERROR", error: "Meta Graph API error: 400 (demo data)" }
       }
     ]
@@ -163,6 +179,7 @@ export const DEMO_CONVERSATIONS: DemoConversation[] = [
 /** Removes previous demo rows (children first, to satisfy foreign keys). */
 export async function clearDemoData(prisma: PrismaClient): Promise<void> {
   const demoMessages = { igMessageId: { startsWith: DEMO_PREFIX } };
+  await prisma.replyDraft.deleteMany({ where: { message: demoMessages } });
   await prisma.deliveryLog.deleteMany({ where: { message: demoMessages } });
   await prisma.message.deleteMany({ where: demoMessages });
   await prisma.thread.deleteMany({ where: { igThreadId: { startsWith: DEMO_PREFIX } } });
@@ -195,6 +212,8 @@ export async function seedDemoData(
       data: { igThreadId: `${DEMO_PREFIX}thread_${conversation.handle}` }
     });
 
+    let awaitingReplyDraftId: string | null = null;
+
     for (const [index, message] of conversation.messages.entries()) {
       const created = await prisma.message.create({
         data: {
@@ -211,6 +230,29 @@ export async function seedDemoData(
         }
       });
       messageCount += 1;
+
+      if (message.draft && message.suggestedReply) {
+        const draft = await prisma.replyDraft.create({
+          data: {
+            messageId: created.id,
+            threadId: thread.id,
+            text: message.suggestedReply,
+            source: message.draft.source ?? DraftSource.LLM,
+            intent: message.intent ?? "unknown",
+            confidence: message.confidence ?? 0,
+            status: message.draft.status,
+            holdReason: message.draft.holdReason ?? null,
+            createdAt: created.receivedAt
+          }
+        });
+        awaitingReplyDraftId = message.draft.status === DraftStatus.AUTO_SENT ? draft.id : null;
+      } else if (message.direction === MessageDirection.OUT && awaitingReplyDraftId) {
+        await prisma.replyDraft.update({
+          where: { id: awaitingReplyDraftId },
+          data: { sentMessageId: created.id, decidedAt: created.receivedAt }
+        });
+        awaitingReplyDraftId = null;
+      }
 
       if (message.log) {
         await prisma.deliveryLog.create({

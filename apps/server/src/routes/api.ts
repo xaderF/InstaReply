@@ -1,8 +1,7 @@
-import { MessageDirection, PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { ZodTypeProvider } from "fastify-type-provider-zod";
 import { Env } from "../config/env";
-import { NotFoundError, UpstreamError } from "../http/errors";
 import {
   connectionResponseSchema,
   consoleStateSchema,
@@ -19,10 +18,10 @@ import {
   toConnectionView,
   upsertConnectedInstagramConnection
 } from "../services/connection";
-import { loadConsoleState, resolveOutboundSenderId } from "../services/consoleState";
+import { loadConsoleState } from "../services/consoleState";
 import { IgService } from "../services/ig";
 import { isOauthConfigured } from "../services/metaOauth";
-import { toErrorMessage } from "../utils/errors";
+import { draftForManualReply, sendDraft } from "../services/replySender";
 
 type ApiRouteDeps = {
   prisma: PrismaClient;
@@ -39,21 +38,17 @@ type ApiRouteDeps = {
 export function registerApiRoutes(fastify: FastifyInstance, deps: ApiRouteDeps): void {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
 
-  app.get(
-    "/api/app/state",
-    { schema: { response: { 200: consoleStateSchema } } },
-    async () => {
-      const state = await loadConsoleState(deps.prisma);
-      return {
-        ...state,
-        oauth: {
-          ready: isOauthConfigured(deps.env),
-          startUrl: "/oauth/meta/start",
-          configuredRedirect: deps.env.metaAppRedirectUri.trim() || null
-        }
-      };
-    }
-  );
+  app.get("/api/app/state", { schema: { response: { 200: consoleStateSchema } } }, async () => {
+    const state = await loadConsoleState(deps.prisma);
+    return {
+      ...state,
+      oauth: {
+        ready: isOauthConfigured(deps.env),
+        startUrl: "/oauth/meta/start",
+        configuredRedirect: deps.env.metaAppRedirectUri.trim() || null
+      }
+    };
+  });
 
   app.post(
     "/api/app/connection/manual",
@@ -121,47 +116,14 @@ export function registerApiRoutes(fastify: FastifyInstance, deps: ApiRouteDeps):
     "/api/app/send",
     { schema: { body: sendBodySchema, response: { 200: sendResponseSchema } } },
     async (request) => {
-      const { messageId, reply: replyText } = request.body;
-      const inbound = await deps.prisma.message.findUnique({ where: { id: messageId } });
-
-      if (!inbound || inbound.direction !== MessageDirection.IN) {
-        throw new NotFoundError("Inbound message not found");
-      }
-
-      try {
-        const send = await deps.ig.sendMessage(inbound.senderIgId, replyText);
-        const senderIgId = await resolveOutboundSenderId(deps.prisma, deps.env);
-
-        const outbound = await deps.prisma.message.create({
-          data: {
-            igMessageId: send.messageId,
-            threadId: inbound.threadId,
-            senderIgId,
-            direction: MessageDirection.OUT,
-            text: replyText,
-            receivedAt: new Date()
-          }
-        });
-
-        await deps.prisma.deliveryLog.create({
-          data: { messageId: outbound.id, status: "SENT_MANUAL", latencyMs: send.latencyMs }
-        });
-
-        return {
-          ok: true as const,
-          outbound: {
-            id: outbound.id,
-            text: outbound.text,
-            receivedAt: outbound.receivedAt.toISOString()
-          }
-        };
-      } catch (error) {
-        deps.logger.error({ error, messageId }, "Manual send failed");
-        await deps.prisma.deliveryLog.create({
-          data: { messageId: inbound.id, status: "ERROR_MANUAL", error: toErrorMessage(error) }
-        });
-        throw new UpstreamError("Instagram didn't accept the message. Check the logs for details.");
-      }
+      const { messageId, reply: text } = request.body;
+      const draft = await draftForManualReply(deps.prisma, messageId, text);
+      const result = await sendDraft(deps, draft.id, { mode: "manual", text });
+      return {
+        ok: true as const,
+        draftId: result.draft.id,
+        outboundMessageId: result.outboundMessageId
+      };
     }
   );
 }

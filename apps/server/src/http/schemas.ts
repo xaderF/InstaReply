@@ -26,7 +26,10 @@ export type ErrorResponse = z.infer<typeof errorResponseSchema>;
 export const contactSegmentSchema = z.enum(ContactSegment);
 
 /** Instagram rejects messages longer than 1000 characters. */
-export const replyTextSchema = required("Reply text").max(1000, "Replies are limited to 1000 characters");
+export const replyTextSchema = required("Reply text").max(
+  1000,
+  "Replies are limited to 1000 characters"
+);
 
 // ---- views ----
 
@@ -134,5 +137,6 @@ export const sendBodySchema = z.object({
 
 export const sendResponseSchema = z.object({
   ok: z.literal(true),
-  outbound: z.object({ id: z.string(), text: z.string().nullable(), receivedAt: isoDate })
+  draftId: z.string(),
+  outboundMessageId: z.string()
 });

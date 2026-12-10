@@ -5,6 +5,7 @@ import formbody from "@fastify/formbody";
 import { ConnectionStatus, ContactSegment, MessageDirection, PrismaClient } from "@prisma/client";
 import Fastify, { FastifyInstance } from "fastify";
 import { Env } from "../../apps/server/src/config/env";
+import { registerHttp } from "../../apps/server/src/http/setup";
 import { registerApiRoutes } from "../../apps/server/src/routes/api";
 import { registerConsoleRoutes } from "../../apps/server/src/routes/console";
 import { registerOauthRoutes } from "../../apps/server/src/routes/oauth";
@@ -159,6 +160,7 @@ async function buildApp(
   ig: IgService = { sendMessage: async () => ({ messageId: "out_1", latencyMs: 1 }) }
 ): Promise<FastifyInstance> {
   const app = Fastify();
+  registerHttp(app);
   await app.register(formbody);
   await app.register(cookie, { secret: env.sessionSecret });
   registerConsoleRoutes(app);
@@ -257,6 +259,8 @@ test("POST /api/app/contact-segment validates the segment", async () => {
       payload: { senderIgId: "user_1", segment: "NOT_VALID" }
     });
     assert.equal(invalid.statusCode, 400);
+    assert.equal(invalid.json().error.code, "validation_failed");
+    assert.equal(invalid.json().error.details[0].path, "/segment");
 
     const valid = await app.inject({
       method: "POST",
@@ -288,6 +292,9 @@ test("POST /api/app/send handles not-found, success, and send failure", async ()
       payload: { messageId: "missing_id", reply: "test" }
     });
     assert.equal(notFound.statusCode, 404);
+    assert.deepEqual(notFound.json(), {
+      error: { code: "not_found", message: "Inbound message not found" }
+    });
 
     const success = await app.inject({
       method: "POST",
@@ -308,7 +315,8 @@ test("POST /api/app/send handles not-found, success, and send failure", async ()
       url: "/api/app/send",
       payload: { messageId: "msg_1", reply: "This will fail" }
     });
-    assert.equal(failed.statusCode, 500);
+    assert.equal(failed.statusCode, 502);
+    assert.equal(failed.json().error.code, "upstream_failed");
     assert.ok(db.deliveryLogs.some((log) => log.status === "ERROR_MANUAL"));
   } finally {
     await app.close();

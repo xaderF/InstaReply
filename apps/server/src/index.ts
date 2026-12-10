@@ -13,6 +13,7 @@ import { registerOauthRoutes } from "./routes/oauth";
 import { createWebhookWorker, registerWebhookRoutes } from "./routes/webhook";
 import { encryptLegacyTokens, getConnectedCredentials } from "./services/connection";
 import { InstagramGraphService } from "./services/ig";
+import { recoverStuckSends } from "./services/replySender";
 import { createLlmService } from "./services/llm";
 import { KeywordRulesService } from "./services/rules";
 import { ParsedWebhookJob } from "./types/meta";
@@ -38,6 +39,11 @@ async function bootstrap(): Promise<void> {
   const migrated = await encryptLegacyTokens(prisma, env.tokenEncryptionKey);
   if (migrated > 0) {
     app.log.info({ migrated }, "Encrypted previously stored plaintext access tokens");
+  }
+
+  const recovered = await recoverStuckSends(prisma);
+  if (recovered > 0) {
+    app.log.warn({ recovered }, "Marked replies stuck mid-send as FAILED; check them in the inbox");
   }
 
   const queue = new InMemoryQueue<ParsedWebhookJob>({

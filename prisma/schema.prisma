@@ -8,11 +8,12 @@ datasource db {
 }
 
 model Thread {
-  id         String    @id @default(cuid())
-  igThreadId String    @unique
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id         String       @id @default(cuid())
+  igThreadId String       @unique
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
   messages   Message[]
+  drafts     ReplyDraft[]
 }
 
 model Message {
@@ -29,9 +30,41 @@ model Message {
   suggestedReply     String?
   thread             Thread           @relation(fields: [threadId], references: [id])
   deliveryLogs       DeliveryLog[]
+  draft              ReplyDraft?
 
   @@index([receivedAt])
   @@index([threadId, receivedAt])
+}
+
+/// A reply the system drafted for one inbound message, and what happened to it.
+model ReplyDraft {
+  id            String      @id @default(cuid())
+  /// The inbound message being answered.
+  messageId     String      @unique
+  threadId      String
+  /// What the system drafted.
+  text          String
+  /// What was actually sent, when a person edited the draft first.
+  finalText     String?
+  source        DraftSource
+  /// Set when source = RULE (editable rules, roadmap feature 4).
+  ruleId        String?
+  intent        String
+  confidence    Float
+  status        DraftStatus @default(PENDING)
+  /// Why it wasn't sent automatically.
+  holdReason    HoldReason?
+  rejectReason  String?
+  /// The outbound Message.id once sent.
+  sentMessageId String?
+  decidedAt     DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  message       Message     @relation(fields: [messageId], references: [id])
+  thread        Thread      @relation(fields: [threadId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([threadId, status])
 }
 
 model DeliveryLog {
@@ -99,6 +132,31 @@ enum ContactSegment {
   KNOWN
   STRANGER
   VIP
+}
+
+enum DraftSource {
+  TEMPLATE
+  RULE
+  LLM
+  MANUAL
+}
+
+enum DraftStatus {
+  PENDING
+  SENDING
+  SENT
+  AUTO_SENT
+  REJECTED
+  FAILED
+  EXPIRED
+  SUPERSEDED
+}
+
+enum HoldReason {
+  POLICY_NO_AUTOSEND
+  POLICY_NEEDS_APPROVAL
+  LOW_CONFIDENCE
+  MODEL_FLAGGED
 }
 
 enum ConnectionStatus {
