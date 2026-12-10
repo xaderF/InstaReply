@@ -35,14 +35,14 @@ const envSchema = z
   .superRefine((value, ctx) => {
     if (value.LLM_PROVIDER === "openai" && !value.OPENAI_API_KEY) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["OPENAI_API_KEY"],
         message: "OPENAI_API_KEY is required when LLM_PROVIDER=openai"
       });
     }
     if (value.LLM_PROVIDER === "anthropic" && !value.ANTHROPIC_API_KEY) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["ANTHROPIC_API_KEY"],
         message: "ANTHROPIC_API_KEY is required when LLM_PROVIDER=anthropic"
       });

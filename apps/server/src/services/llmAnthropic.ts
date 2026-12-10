@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { FastifyBaseLogger } from "fastify";
-import * as z from "zod/v4";
+import { z } from "zod";
 import { LlmDraft, llmDraftSchema } from "../types/llm";
 import type { LlmService } from "./llm";
 import { DRAFT_SYSTEM_PROMPT, draftUserPrompt, FALLBACK_DRAFT } from "./llmShared";

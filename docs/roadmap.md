@@ -16,6 +16,8 @@ A build plan for the next six features: what each one needs in the backend and f
 
 Why this order: the inbox (1) turns stored drafts into something you can act on, and everything after it makes those drafts better (2, 3, 4), the inbox faster (5), or the results measurable (6). Analytics goes last because it needs the data the earlier features start recording.
 
+**Step-by-step plan for sections 0 and 1 (plus the frontend move):** [`milestone-1-plan.md`](milestone-1-plan.md).
+
 **Frontend note:** every feature here adds a screen. If you're planning to move the console from the single `reactConsole.js` file to a Vite + React + TypeScript app (`apps/web`), do that **before** feature 1's UI, not after you've added four more tabs to the old file. [TanStack Query](https://tanstack.com/query) is worth adopting at the same time: its cache invalidation pairs well with the live events in feature 5.
 
 ---

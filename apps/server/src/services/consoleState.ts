@@ -1,38 +1,11 @@
 import { ContactSegment, MessageDirection, PrismaClient } from "@prisma/client";
 import { Env } from "../config/env";
-import { getOrCreateInstagramConnection, PublicConnection, toPublicConnection } from "./connection";
+import type { ConsoleStateView } from "../http/schemas";
+import { getOrCreateInstagramConnection, toConnectionView } from "./connection";
 import { ensureAllPolicies } from "./policy";
 
-/** Everything the console needs on load, assembled into one JSON payload. */
-export type ConsoleState = {
-  connection: PublicConnection;
-  policies: Array<{
-    segment: string;
-    autoSend: boolean;
-    requireHumanApproval: boolean;
-    template: string | null;
-  }>;
-  contacts: Array<{ senderIgId: string; segment: string }>;
-  messages: Array<{
-    id: string;
-    senderIgId: string;
-    segment: string;
-    text: string;
-    intent: string | null;
-    confidence: number | null;
-    suggestedReply: string | null;
-    needsHumanApproval: boolean;
-    receivedAt: string;
-  }>;
-  accountSummaries: Array<{
-    senderIgId: string;
-    segment: string;
-    inboundCount: number;
-    lastInboundAt: string;
-    lastInboundText: string;
-    lastAutomatedReplyAt: string | null;
-  }>;
-};
+/** Everything the console needs on load, except the OAuth settings the route adds. */
+export type ConsoleState = Omit<ConsoleStateView, "oauth">;
 
 export async function loadConsoleState(prisma: PrismaClient): Promise<ConsoleState> {
   const connection = await getOrCreateInstagramConnection(prisma);
@@ -120,7 +93,7 @@ export async function loadConsoleState(prisma: PrismaClient): Promise<ConsoleSta
     }));
 
   return {
-    connection: toPublicConnection(connection),
+    connection: toConnectionView(connection),
     policies: policies.map((policy) => ({
       segment: policy.segment,
       autoSend: policy.autoSend,

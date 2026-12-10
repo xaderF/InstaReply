@@ -1,14 +1,22 @@
 import { ConnectionStatus, InstagramConnection, PrismaClient } from "@prisma/client";
+import type { ConnectionView } from "../http/schemas";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../utils/crypto";
 
 /** Connection fields that are safe to return to the browser (never the access token). */
-export type PublicConnection = Omit<InstagramConnection, "accessToken" | "createdAt"> & {
-  hasAccessToken: boolean;
-};
-
-export function toPublicConnection(connection: InstagramConnection): PublicConnection {
-  const { accessToken, createdAt: _createdAt, ...rest } = connection;
-  return { ...rest, hasAccessToken: Boolean(accessToken) };
+export function toConnectionView(connection: InstagramConnection): ConnectionView {
+  return {
+    id: connection.id,
+    status: connection.status,
+    pageId: connection.pageId,
+    pageName: connection.pageName,
+    igBusinessAccountId: connection.igBusinessAccountId,
+    tokenType: connection.tokenType,
+    scope: connection.scope,
+    lastError: connection.lastError,
+    connectedAt: connection.connectedAt?.toISOString() ?? null,
+    updatedAt: connection.updatedAt.toISOString(),
+    hasAccessToken: Boolean(connection.accessToken)
+  };
 }
 
 export async function getOrCreateInstagramConnection(

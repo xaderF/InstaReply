@@ -3,6 +3,7 @@ import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Env } from "../config/env";
 import { safeEqual } from "../utils/crypto";
 import { escapeHtml } from "../utils/html";
+import { errorBody } from "../http/errorHandler";
 
 /**
  * Single-operator auth: one password (ADMIN_PASSWORD) unlocks the console.
@@ -51,7 +52,7 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
     if (isAuthenticated(request)) return;
 
     if (request.url.startsWith("/api/")) {
-      return reply.code(401).send({ error: "Not signed in" });
+      return reply.code(401).send(errorBody("unauthorized", "Not signed in"));
     }
 
     if (request.method === "GET") {
@@ -59,7 +60,7 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
       return reply.redirect(`/login?next=${next}`);
     }
 
-    return reply.code(401).send({ error: "Not signed in" });
+    return reply.code(401).send(errorBody("unauthorized", "Not signed in"));
   });
 
   app.get<{ Querystring: { next?: string; error?: string } }>("/login", async (request, reply) => {

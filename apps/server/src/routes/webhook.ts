@@ -1,6 +1,7 @@
 import { ContactSegment, MessageDirection, Prisma, PrismaClient } from "@prisma/client";
 import { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { Env } from "../config/env";
+import { errorBody } from "../http/errorHandler";
 import { InMemoryQueue } from "../queue/inMemoryQueue";
 import { IgService } from "../services/ig";
 import { LlmService } from "../services/llm";
@@ -47,7 +48,7 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRouteDe
     }
 
     deps.logger.warn({ mode }, "Webhook verification rejected");
-    return reply.code(403).send({ error: "Verification failed" });
+    return reply.code(403).send(errorBody("forbidden", "Verification failed"));
   });
 
   app.post<{ Body: MetaWebhookPayload }>(
@@ -63,7 +64,7 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRouteDe
       const rawBody = String((request as { rawBody?: string }).rawBody ?? "");
 
       if (!verifySignature(rawBody, signature, deps.env.appSecret)) {
-        return reply.code(401).send({ error: "Invalid signature" });
+        return reply.code(401).send(errorBody("invalid_signature", "Invalid signature"));
       }
 
       const payload = request.body ?? {};

@@ -61,7 +61,7 @@ async function requestJSON(url, options = {}) {
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(payload.error || `Request failed: ${response.status}`);
+    throw new Error(payload.error?.message || `Request failed: ${response.status}`);
   }
 
   return payload;
