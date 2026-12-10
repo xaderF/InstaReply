@@ -11,6 +11,7 @@ import { errorBody } from "../http/errorHandler";
 import { InMemoryQueue } from "../queue/inMemoryQueue";
 import { IgService } from "../services/ig";
 import { LlmService } from "../services/llm";
+import { buildHistory } from "../services/conversationContext";
 import { generateReply, holdReasonFor } from "../services/drafting";
 import { ensurePolicy } from "../services/policy";
 import { SENDABLE_STATUSES, sendDraft } from "../services/replySender";
@@ -151,7 +152,11 @@ export function createWebhookWorker(deps: WorkerDeps) {
     });
 
     const policy = await ensurePolicy(deps.prisma, contact.segment);
-    const generated = await generateReply(deps, policy, job.text);
+    const generated = await generateReply(deps, policy, {
+      text: job.text,
+      segment: contact.segment,
+      loadHistory: () => buildHistory(deps.prisma, inbound)
+    });
     const holdReason = holdReasonFor(policy, generated);
 
     // Legacy columns, still read by the console's state endpoint until the inbox replaces it.

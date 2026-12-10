@@ -136,6 +136,12 @@ Echo events (messages the business sends from the Instagram app) are now stored 
 
 ## 2. Conversation context for the LLM
 
+**Done (December 2026):**
+- `services/conversationContext.ts` loads the history, and `llmShared.ts` builds the `<conversation>` transcript, with customer text neutralized.
+- `ALWAYS_REVIEW_INTENTS` in `drafting.ts` forces approval for refunds.
+- The prompt has a separate segment line.
+- History is only loaded when the LLM runs: keyword-rule matches skip the query.
+
 **Goal:** draft replies using the whole thread, not only the latest message. ("Yes please" means nothing without the previous message.)
 
 ### Backend

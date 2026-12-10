@@ -41,18 +41,35 @@ export function registerDraftRoutes(fastify: FastifyInstance, deps: DraftRouteDe
 
   app.get(
     "/api/drafts",
-    { schema: { querystring: draftListQuerySchema, response: { 200: draftListResponseSchema } } },
+    {
+      schema: {
+        tags: ["inbox"],
+        summary: "List drafts, newest first (cursor-paginated)",
+        querystring: draftListQuerySchema,
+        response: { 200: draftListResponseSchema }
+      }
+    },
     async (request) => listDrafts(deps.prisma, request.query)
   );
 
-  app.get("/api/drafts/counts", { schema: { response: { 200: draftCountsSchema } } }, async () =>
-    countDrafts(deps.prisma)
+  app.get(
+    "/api/drafts/counts",
+    {
+      schema: {
+        tags: ["inbox"],
+        summary: "Count pending and failed drafts",
+        response: { 200: draftCountsSchema }
+      }
+    },
+    async () => countDrafts(deps.prisma)
   );
 
   app.post(
     "/api/drafts/:id/approve",
     {
       schema: {
+        tags: ["inbox"],
+        summary: "Send a draft, optionally with edited text",
         params: draftIdParamsSchema,
         body: approveDraftBodySchema,
         response: { 200: draftViewSchema }
@@ -68,6 +85,8 @@ export function registerDraftRoutes(fastify: FastifyInstance, deps: DraftRouteDe
     "/api/drafts/:id/reject",
     {
       schema: {
+        tags: ["inbox"],
+        summary: "Reject a draft without sending",
         params: draftIdParamsSchema,
         body: rejectDraftBodySchema,
         response: { 200: draftViewSchema }
@@ -78,7 +97,14 @@ export function registerDraftRoutes(fastify: FastifyInstance, deps: DraftRouteDe
 
   app.post(
     "/api/drafts/:id/regenerate",
-    { schema: { params: draftIdParamsSchema, response: { 200: draftViewSchema } } },
+    {
+      schema: {
+        tags: ["inbox"],
+        summary: "Draft a new reply for the same message",
+        params: draftIdParamsSchema,
+        response: { 200: draftViewSchema }
+      }
+    },
     async (request) => regenerateDraft(deps.prisma, deps, request.params.id)
   );
 
@@ -86,6 +112,8 @@ export function registerDraftRoutes(fastify: FastifyInstance, deps: DraftRouteDe
     "/api/threads/:id/messages",
     {
       schema: {
+        tags: ["inbox"],
+        summary: "A conversation's messages, oldest first",
         params: draftIdParamsSchema,
         querystring: threadMessagesQuerySchema,
         response: { 200: threadMessagesResponseSchema }

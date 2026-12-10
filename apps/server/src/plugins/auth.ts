@@ -20,6 +20,9 @@ const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 const PUBLIC_ROUTES = new Set(["/health", "/webhook/instagram", "/login"]);
 
+/** The API docs (http/docs.ts) are public; the endpoints they describe are not. */
+const PUBLIC_PREFIXES = ["/docs"];
+
 const LOGIN_MAX_FAILURES = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
@@ -48,7 +51,7 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
 
   app.addHook("onRequest", async (request, reply) => {
     const route = request.routeOptions.url;
-    if (route && PUBLIC_ROUTES.has(route)) return;
+    if (route && isPublicRoute(route)) return;
     if (isAuthenticated(request)) return;
 
     if (request.url.startsWith("/api/")) {
@@ -179,4 +182,11 @@ function renderLoginPage(next: string, error?: string): string {
     </form>
   </body>
 </html>`;
+}
+
+function isPublicRoute(route: string): boolean {
+  return (
+    PUBLIC_ROUTES.has(route) ||
+    PUBLIC_PREFIXES.some((prefix) => route === prefix || route.startsWith(`${prefix}/`))
+  );
 }

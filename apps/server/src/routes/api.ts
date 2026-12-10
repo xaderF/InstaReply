@@ -38,21 +38,38 @@ type ApiRouteDeps = {
 export function registerApiRoutes(fastify: FastifyInstance, deps: ApiRouteDeps): void {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
 
-  app.get("/api/app/state", { schema: { response: { 200: consoleStateSchema } } }, async () => {
-    const state = await loadConsoleState(deps.prisma);
-    return {
-      ...state,
-      oauth: {
-        ready: isOauthConfigured(deps.env),
-        startUrl: "/oauth/meta/start",
-        configuredRedirect: deps.env.metaAppRedirectUri.trim() || null
+  app.get(
+    "/api/app/state",
+    {
+      schema: {
+        tags: ["console"],
+        summary: "Everything the console shows on load",
+        response: { 200: consoleStateSchema }
       }
-    };
-  });
+    },
+    async () => {
+      const state = await loadConsoleState(deps.prisma);
+      return {
+        ...state,
+        oauth: {
+          ready: isOauthConfigured(deps.env),
+          startUrl: "/oauth/meta/start",
+          configuredRedirect: deps.env.metaAppRedirectUri.trim() || null
+        }
+      };
+    }
+  );
 
   app.post(
     "/api/app/connection/manual",
-    { schema: { body: manualConnectionBodySchema, response: { 200: connectionResponseSchema } } },
+    {
+      schema: {
+        tags: ["console"],
+        summary: "Connect an Instagram account with a pasted token",
+        body: manualConnectionBodySchema,
+        response: { 200: connectionResponseSchema }
+      }
+    },
     async (request) => {
       const { accessToken, igBusinessAccountId, pageId, pageName } = request.body;
       const connection = await upsertConnectedInstagramConnection(
@@ -74,7 +91,13 @@ export function registerApiRoutes(fastify: FastifyInstance, deps: ApiRouteDeps):
 
   app.post(
     "/api/app/connection/disconnect",
-    { schema: { response: { 200: connectionResponseSchema } } },
+    {
+      schema: {
+        tags: ["console"],
+        summary: "Disconnect the Instagram account",
+        response: { 200: connectionResponseSchema }
+      }
+    },
     async () => {
       const connection = await disconnectInstagramConnection(deps.prisma);
       return { ok: true as const, connection: toConnectionView(connection) };
@@ -83,7 +106,14 @@ export function registerApiRoutes(fastify: FastifyInstance, deps: ApiRouteDeps):
 
   app.post(
     "/api/app/contact-segment",
-    { schema: { body: contactSegmentBodySchema, response: { 200: contactResponseSchema } } },
+    {
+      schema: {
+        tags: ["console"],
+        summary: "Set a contact's segment",
+        body: contactSegmentBodySchema,
+        response: { 200: contactResponseSchema }
+      }
+    },
     async (request) => {
       const { senderIgId, segment } = request.body;
       const contact = await deps.prisma.contact.upsert({
@@ -98,7 +128,14 @@ export function registerApiRoutes(fastify: FastifyInstance, deps: ApiRouteDeps):
 
   app.post(
     "/api/app/policy",
-    { schema: { body: policyBodySchema, response: { 200: policyResponseSchema } } },
+    {
+      schema: {
+        tags: ["console"],
+        summary: "Update a segment's reply policy",
+        body: policyBodySchema,
+        response: { 200: policyResponseSchema }
+      }
+    },
     async (request) => {
       const { segment, autoSend, requireHumanApproval, template } = request.body;
       const data = { autoSend, requireHumanApproval, template };
@@ -114,7 +151,14 @@ export function registerApiRoutes(fastify: FastifyInstance, deps: ApiRouteDeps):
 
   app.post(
     "/api/app/send",
-    { schema: { body: sendBodySchema, response: { 200: sendResponseSchema } } },
+    {
+      schema: {
+        tags: ["console"],
+        summary: "Reply to a message manually",
+        body: sendBodySchema,
+        response: { 200: sendResponseSchema }
+      }
+    },
     async (request) => {
       const { messageId, reply: text } = request.body;
       const draft = await draftForManualReply(deps.prisma, messageId, text);

@@ -7,6 +7,7 @@ import type {
   DraftView,
   MessageView
 } from "../http/schemas";
+import { buildHistory } from "./conversationContext";
 import { DraftingDeps, generateReply } from "./drafting";
 import { ensurePolicy } from "./policy";
 import {
@@ -194,8 +195,13 @@ export async function regenerateDraft(
   const contact = await prisma.contact.findUnique({
     where: { senderIgId: draft.message.senderIgId }
   });
-  const policy = await ensurePolicy(prisma, contact?.segment ?? "STRANGER");
-  const generated = await generateReply(deps, policy, draft.message.text ?? "");
+  const segment = contact?.segment ?? "STRANGER";
+  const policy = await ensurePolicy(prisma, segment);
+  const generated = await generateReply(deps, policy, {
+    text: draft.message.text ?? "",
+    segment,
+    loadHistory: () => buildHistory(prisma, draft.message)
+  });
 
   // Generating can take seconds; only save if nobody sent or rejected the draft meanwhile.
   const result = await prisma.replyDraft.updateMany({

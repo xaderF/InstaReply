@@ -1,12 +1,12 @@
 import OpenAI from "openai";
 import { FastifyBaseLogger } from "fastify";
 import { Env } from "../config/env";
-import { LlmDraft, llmDraftSchema } from "../types/llm";
+import { DraftInput, LlmDraft, llmDraftSchema } from "../types/llm";
 import { AnthropicLlmService } from "./llmAnthropic";
 import { DRAFT_SYSTEM_PROMPT, draftUserPrompt, FALLBACK_DRAFT } from "./llmShared";
 
 export interface LlmService {
-  generateDraft(text: string): Promise<LlmDraft>;
+  generateDraft(input: DraftInput): Promise<LlmDraft>;
 }
 
 export class OpenAiLlmService implements LlmService {
@@ -21,7 +21,7 @@ export class OpenAiLlmService implements LlmService {
     this.logger = logger;
   }
 
-  async generateDraft(text: string): Promise<LlmDraft> {
+  async generateDraft(input: DraftInput): Promise<LlmDraft> {
     const startedAt = Date.now();
 
     try {
@@ -31,7 +31,7 @@ export class OpenAiLlmService implements LlmService {
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: DRAFT_SYSTEM_PROMPT },
-          { role: "user", content: draftUserPrompt(text) }
+          { role: "user", content: draftUserPrompt(input) }
         ]
       });
 

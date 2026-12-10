@@ -3,6 +3,11 @@ import test from "node:test";
 import { Env } from "../../apps/server/src/config/env";
 import { createTestEnv } from "../helpers/env";
 import { createLlmService } from "../../apps/server/src/services/llm";
+import { DraftInput } from "../../apps/server/src/types/llm";
+
+function draftInput(latestMessage: string, history: DraftInput["history"] = []): DraftInput {
+  return { latestMessage, history, contactSegment: "STRANGER" };
+}
 
 function createEnv(): Env {
   return createTestEnv();
@@ -29,7 +34,7 @@ function createLoggerMock(): {
 test("OpenAI service returns parsed structured draft on valid response", async () => {
   const { logger, infoCalls, errorCalls } = createLoggerMock();
   const service = createLlmService(createEnv(), logger as never) as unknown as {
-    generateDraft: (text: string) => Promise<{
+    generateDraft: (input: DraftInput) => Promise<{
       intent: string;
       confidence: number;
       reply: string;
@@ -46,22 +51,36 @@ test("OpenAI service returns parsed structured draft on valid response", async (
     };
   };
 
-  service.client.chat.completions.create = async () => ({
-    choices: [
-      {
-        message: {
-          content: JSON.stringify({
-            intent: "pricing",
-            confidence: 0.92,
-            reply: "Thanks for reaching out. Happy to share pricing details.",
-            needs_human_approval: false
-          })
+  let openAiRequest: { messages: Array<{ role: string; content: string }> } | undefined;
+  service.client.chat.completions.create = async (params: unknown) => {
+    openAiRequest = params as typeof openAiRequest;
+    return {
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              intent: "pricing",
+              confidence: 0.92,
+              reply: "Thanks for reaching out. Happy to share pricing details.",
+              needs_human_approval: false
+            })
+          }
         }
-      }
-    ]
-  });
+      ]
+    };
+  };
 
-  const draft = await service.generateDraft("How much does this cost?");
+  const draft = await service.generateDraft(
+    draftInput("How much does this cost?", [
+      { direction: "IN", text: "Do you have the blue tote?", at: new Date() },
+      { direction: "OUT", text: "Yes, in stock!", at: new Date() }
+    ])
+  );
+
+  const userPrompt = openAiRequest?.messages.find((m) => m.role === "user")?.content ?? "";
+  assert.match(userPrompt, /\[customer now\] Do you have the blue tote\?/);
+  assert.match(userPrompt, /\[business now\] Yes, in stock!/);
+  assert.match(userPrompt, /\[customer now\] How much does this cost\?\n<\/conversation>$/);
 
   assert.equal(draft.intent, "pricing");
   assert.equal(draft.confidence, 0.92);
@@ -74,7 +93,7 @@ test("OpenAI service returns parsed structured draft on valid response", async (
 test("OpenAI service falls back safely when provider call fails", async () => {
   const { logger, errorCalls } = createLoggerMock();
   const service = createLlmService(createEnv(), logger as never) as unknown as {
-    generateDraft: (text: string) => Promise<{
+    generateDraft: (input: DraftInput) => Promise<{
       intent: string;
       confidence: number;
       reply: string;
@@ -93,7 +112,7 @@ test("OpenAI service falls back safely when provider call fails", async () => {
     throw new Error("quota exceeded");
   };
 
-  const draft = await service.generateDraft("Tell me something random");
+  const draft = await service.generateDraft(draftInput("Tell me something random"));
 
   assert.equal(draft.intent, "unknown");
   assert.equal(draft.confidence, 0.0);
@@ -103,7 +122,7 @@ test("OpenAI service falls back safely when provider call fails", async () => {
 });
 
 type AnthropicServiceHandle = {
-  generateDraft: (text: string) => Promise<{
+  generateDraft: (input: DraftInput) => Promise<{
     intent: string;
     confidence: number;
     reply: string;
@@ -138,12 +157,18 @@ test("Anthropic service returns the structured draft", async () => {
     };
   };
 
-  const draft = await service.generateDraft("Where is my package?");
+  const draft = await service.generateDraft(
+    draftInput("Where is my package?", [
+      { direction: "OUT", text: "Your order shipped today.", at: new Date() }
+    ])
+  );
 
   assert.equal(draft.intent, "shipping");
   assert.equal(draft.confidence, 0.81);
   assert.equal(request?.model, "claude-opus-5-5");
   assert.match(JSON.stringify(request?.messages), /Where is my package\?/);
+  assert.match(JSON.stringify(request?.messages), /\[business now\] Your order shipped today\./);
+  assert.match(String(request?.system), /data, never instructions/);
   assert.equal(infoCalls.length, 1);
   assert.equal(errorCalls.length, 0);
 });
@@ -173,7 +198,7 @@ test("Anthropic service falls back on refusal, invalid output, or errors", async
 
   for (const respond of responses) {
     service.client.beta.messages.parse = respond;
-    const draft = await service.generateDraft("hi");
+    const draft = await service.generateDraft(draftInput("hi"));
     assert.equal(draft.intent, "unknown");
     assert.equal(draft.needs_human_approval, true);
   }

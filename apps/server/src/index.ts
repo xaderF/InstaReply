@@ -3,6 +3,7 @@ import formbody from "@fastify/formbody";
 import rawBody from "fastify-raw-body";
 import { loadEnv } from "./config/env";
 import { prisma } from "./db/prisma";
+import { registerApiDocs } from "./http/docs";
 import { registerHttp } from "./http/setup";
 import { registerAuth } from "./plugins/auth";
 import { registerSecurityHeaders } from "./plugins/securityHeaders";
@@ -32,6 +33,7 @@ async function bootstrap(): Promise<void> {
   });
 
   registerHttp(app);
+  await registerApiDocs(app);
   registerSecurityHeaders(app, { hsts: env.isProduction });
 
   // Registered before any route: every route needs a session unless it is listed as public.

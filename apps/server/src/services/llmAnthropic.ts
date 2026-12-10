@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { FastifyBaseLogger } from "fastify";
 import { z } from "zod";
-import { LlmDraft, llmDraftSchema } from "../types/llm";
+import { DraftInput, LlmDraft, llmDraftSchema } from "../types/llm";
 import type { LlmService } from "./llm";
 import { DRAFT_SYSTEM_PROMPT, draftUserPrompt, FALLBACK_DRAFT } from "./llmShared";
 
@@ -30,7 +30,7 @@ export class AnthropicLlmService implements LlmService {
     this.logger = logger;
   }
 
-  async generateDraft(text: string): Promise<LlmDraft> {
+  async generateDraft(input: DraftInput): Promise<LlmDraft> {
     const startedAt = Date.now();
 
     try {
@@ -38,7 +38,7 @@ export class AnthropicLlmService implements LlmService {
         model: this.model,
         max_tokens: 4096,
         system: DRAFT_SYSTEM_PROMPT,
-        messages: [{ role: "user", content: draftUserPrompt(text) }],
+        messages: [{ role: "user", content: draftUserPrompt(input) }],
         // Short classification + reply: low effort keeps latency and cost down.
         output_config: {
           effort: "low",

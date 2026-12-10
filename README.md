@@ -30,9 +30,9 @@ This is intentionally an MVP, not a production-ready SaaS.
 
 ## Verified Status (December 2, 2026)
 
-- `npm run test` -> 64/64 unit tests passing (no database needed)
-- `npm run test:integration` -> 27/27 passing against a real Postgres, including two simultaneous sends of one draft (exactly one goes out)
-- `npm run test:coverage:all` (both suites) -> 96% of lines, 88% of branches, 93% of functions
+- `npm run test` -> 70/70 unit tests passing (no database needed)
+- `npm run test:integration` -> 30/30 passing against a real Postgres, including two simultaneous sends of one draft (exactly one goes out)
+- `npm run test:coverage:all` (both suites) -> 96% of lines, 88% of branches, 92% of functions
 - `npm run typecheck` (source, tests and scripts), `npm run lint`, `npm run format:check` and `npm run build` -> pass
 - `npm run perf:webhook` -> passes (quick benchmark)
 - `npx prisma migrate deploy` on a fresh Postgres 16 database -> applies `0_init` and `1_add_indexes`
@@ -221,6 +221,7 @@ The `Dockerfile` builds a production image (multi-stage, runs as a non-root user
 
 Public (no login):
 
+- `GET /docs` - API docs
 - `GET /health` - liveness + database check (503 when the database is down)
 - `GET /login`, `POST /login`
 - `GET /webhook/instagram` - Meta subscription handshake
@@ -249,6 +250,8 @@ Approval inbox:
 - `GET /api/threads/:id/messages?limit=50` - conversation history, oldest first
 
 Every error response has the shape `{ "error": { "code", "message", "details?" } }`.
+
+Browsable API docs (OpenAPI, generated from the same Zod schemas that validate requests) are at `/docs`, with the raw spec at `/docs/json`. The docs page is public; the endpoints still need a session.
 - `GET /oauth/meta/start`
 - `GET /oauth/meta/callback`
 
@@ -260,7 +263,7 @@ apps/server/src/
   db/prisma.ts
   plugins/auth.ts             login, sessions, route guard
   plugins/securityHeaders.ts  nosniff, anti-framing, referrer policy, HSTS in production
-  http/                       Zod schemas (shared with the frontend), typed errors, error handler
+  http/                       Zod schemas (shared with the frontend), typed errors, error handler, /docs
   queue/inMemoryQueue.ts
   routes/
     webhook.ts                Meta webhook verify + ingest, background worker
@@ -272,6 +275,7 @@ apps/server/src/
     connection.ts             IG connection + token encryption/decryption
     replySender.ts            the only code that sends replies (atomic claim, 24h window)
     drafting.ts               template → rule → LLM choice, hold reasons
+    conversationContext.ts    thread history for the LLM prompt, trimmed to a budget
     drafts.ts                 inbox queries, pagination, reject/regenerate
     consoleState.ts           builds the console's state payload
     metaGraph.ts              Graph API version (one place to bump) + request timeout
