@@ -1,0 +1,125 @@
+.card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.message {
+  justify-self: start;
+  max-width: 85%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius) var(--radius) var(--radius) 4px;
+  background: var(--bubble-in);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hold,
+.failed {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+
+.hold {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.failed {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.reply {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.replyHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.replyLabel {
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.chips {
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+.counter {
+  justify-self: end;
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.counter[data-over] {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.sent {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius) var(--radius) 4px var(--radius);
+  background: var(--bubble-out);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}

@@ -1,85 +1,102 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { FastifyInstance } from "fastify";
+import fastifyStatic from "@fastify/static";
+import { FastifyInstance, FastifyReply } from "fastify";
 
 /**
- * Serves the React console. The console is a single static ES module that talks to the
- * JSON API in routes/api.ts. All of these routes sit behind the session check.
+ * Serves the web console (apps/web, built with Vite) under /app. Every /app/* page returns
+ * index.html and the React router takes it from there. All of it sits behind the session check.
+ *
+ * In development you can instead run `npm run web:dev` and open http://localhost:5173/app/,
+ * which reloads on save and forwards API calls here.
  */
-// Resolved from this file, not the working directory, so the server can be started from
-// any folder. The build copies public/ next to the compiled routes/ (see package.json).
-export const REACT_CONSOLE_JS_PATH = path.resolve(__dirname, "../public/reactConsole.js");
 
-type ConsoleRouteOptions = {
-  /** Read the file once and keep it in memory (production). Off in development so edits show on reload. */
-  cacheAssets?: boolean;
-};
+/**
+ * apps/web/dist, found relative to this file: from source (apps/server/src/routes) and from the
+ * compiled server (dist/apps/server/src/routes).
+ */
+export const WEB_DIST_CANDIDATES = [
+  path.resolve(__dirname, "../../../web/dist"),
+  path.resolve(__dirname, "../../../../../apps/web/dist")
+];
 
-export function registerConsoleRoutes(
-  app: FastifyInstance,
-  options: ConsoleRouteOptions = {}
-): void {
-  let cachedSource: Promise<string> | undefined;
-  const loadConsoleSource = (): Promise<string> => {
-    if (!options.cacheAssets) return readFile(REACT_CONSOLE_JS_PATH, "utf8");
-    cachedSource ??= readFile(REACT_CONSOLE_JS_PATH, "utf8");
-    return cachedSource;
-  };
-
-  app.get("/app", async (_request, reply) => {
-    reply.type("text/html").send(renderConsoleShell());
-  });
-
-  app.get("/app/static/reactConsole.js", async (_request, reply) => {
-    const source = await loadConsoleSource();
-    reply.type("application/javascript").send(source);
-  });
-
-  // Old URLs from before the UIs were consolidated.
-  app.get("/app-react", async (_request, reply) => reply.redirect("/app"));
-  app.get("/admin", async (_request, reply) => reply.redirect("/app"));
+export function findWebDist(candidates: string[] = WEB_DIST_CANDIDATES): string | null {
+  return candidates.find((dir) => existsSync(path.join(dir, "index.html"))) ?? null;
 }
 
-function renderConsoleShell(): string {
-  return `
-    <!doctype html>
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>InstaReply Console</title>
-        <style>
-          :root {
-            --ig-purple: #7b2ff7;
-            --ig-pink: #f63795;
-            --ig-orange: #ff7a18;
-            --ink: #22233a;
-            --muted: #5e5f76;
-            --card: rgba(255, 255, 255, 0.9);
-            --line: rgba(36, 36, 64, 0.14);
-            --ok: #0e8a4b;
-            --warn: #b87300;
-            --err: #c83a4b;
-          }
-          * { box-sizing: border-box; }
-          body {
-            margin: 0;
-            min-height: 100vh;
-            color: var(--ink);
-            font-family: "Avenir Next", "Segoe UI", "Noto Sans", sans-serif;
-            background:
-              radial-gradient(circle at 10% 10%, rgba(246, 55, 149, 0.24), transparent 34%),
-              radial-gradient(circle at 88% 14%, rgba(123, 47, 247, 0.24), transparent 30%),
-              radial-gradient(circle at 24% 88%, rgba(255, 122, 24, 0.2), transparent 34%),
-              linear-gradient(160deg, #fff7fd, #f5f8ff);
-          }
-          #root { padding: 20px; }
-        </style>
-      </head>
-      <body>
-        <div id="root"></div>
-        <script type="module" src="/app/static/reactConsole.js"></script>
-      </body>
-    </html>
-  `;
+/**
+ * The console loads nothing from other origins, so it can have a strict policy: no inline or
+ * third-party scripts, API calls only to this server.
+ */
+export const CONSOLE_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'"
+].join("; ");
+
+type ConsoleRouteOptions = {
+  /** Where the built console is; defaults to findWebDist(). null = not built. */
+  webDist?: string | null;
+  /** Read index.html once (production) instead of on every request (so a rebuild shows up). */
+  cacheIndex?: boolean;
+};
+
+export async function registerConsoleRoutes(
+  app: FastifyInstance,
+  options: ConsoleRouteOptions = {}
+): Promise<void> {
+  // Old URLs from before the console was rebuilt.
+  app.get("/app-react", async (_request, reply) => reply.redirect("/app"));
+  app.get("/admin", async (_request, reply) => reply.redirect("/app"));
+
+  const webDist = options.webDist === undefined ? findWebDist() : options.webDist;
+  if (!webDist) {
+    const notBuilt = async (_request: unknown, reply: FastifyReply) =>
+      reply
+        .code(503)
+        .type("text/html")
+        .send(
+          "<h1>The console hasn't been built yet</h1>" +
+            "<p>Run <code>npm run build</code>, or <code>npm run web:dev</code> and open " +
+            '<a href="http://localhost:5173/app/">localhost:5173/app/</a>.</p>'
+        );
+    app.get("/app", notBuilt);
+    app.get("/app/*", notBuilt);
+    return;
+  }
+
+  // Hashed file names change on every build, so assets can be cached forever.
+  await app.register(fastifyStatic, {
+    root: path.join(webDist, "assets"),
+    prefix: "/app/assets/",
+    decorateReply: false,
+    index: false,
+    maxAge: "365d",
+    immutable: true
+  });
+
+  const indexPath = path.join(webDist, "index.html");
+  let cached: Promise<string> | undefined;
+  const loadIndex = () => {
+    if (!options.cacheIndex) return readFile(indexPath, "utf8");
+    cached ??= readFile(indexPath, "utf8");
+    return cached;
+  };
+
+  const sendIndex = async (_request: unknown, reply: FastifyReply) =>
+    reply
+      .header("cache-control", "no-cache")
+      .header("content-security-policy", CONSOLE_CSP)
+      .type("text/html")
+      .send(await loadIndex());
+
+  app.get("/app", sendIndex);
+  app.get("/app/*", sendIndex);
 }

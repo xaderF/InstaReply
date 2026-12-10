@@ -97,7 +97,7 @@ async function bootstrap(): Promise<void> {
   app.get("/", async (_request, reply) => reply.redirect("/app"));
 
   registerWebhookRoutes(app, { env, logger: app.log, queue });
-  registerConsoleRoutes(app, { cacheAssets: env.isProduction });
+  await registerConsoleRoutes(app, { cacheIndex: env.isProduction });
   registerApiRoutes(app, { prisma, ig, env, logger: app.log });
   registerDraftRoutes(app, { prisma, ig, env, logger: app.log, rules, llm });
   registerOauthRoutes(app, { prisma, env, logger: app.log });

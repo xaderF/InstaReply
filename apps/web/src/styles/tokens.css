@@ -1,0 +1,137 @@
+/*
+ * Design tokens: every color, radius, shadow and spacing value the UI uses.
+ * Restyle the app by changing these; components only reference the variables.
+ */
+
+:root {
+  --font-scale: 1;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* type scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+
+  /* spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  --sidebar-width: 248px;
+  --content-max: 1040px;
+
+  /* brand: Instagram-style gradient, used sparingly (primary buttons, active nav, logo) */
+  --brand-gradient: linear-gradient(135deg, #f58529 -10%, #dd2a7b 45%, #8134af 100%);
+  --brand: #d3306f;
+
+  /* light theme */
+  --bg: #f6f6f9;
+  --surface: #ffffff;
+  --surface-muted: #f2f2f6;
+  --surface-hover: #ececf2;
+  --border: #e3e3ea;
+  --border-strong: #cfcfda;
+  --text: #17171d;
+  --text-muted: #686879;
+  --text-faint: #9a9aa9;
+  --focus: #8134af;
+
+  --brand-soft: rgba(211, 48, 111, 0.09);
+  --success: #12805c;
+  --success-soft: rgba(18, 128, 92, 0.1);
+  --warning: #a65b00;
+  --warning-soft: rgba(214, 129, 0, 0.12);
+  --danger: #c4314b;
+  --danger-soft: rgba(196, 49, 75, 0.1);
+  --info: #2f62d0;
+  --info-soft: rgba(47, 98, 208, 0.1);
+
+  --bubble-in: #f0f0f5;
+  --bubble-out: #ede3f7;
+
+  --shadow-sm: 0 1px 2px rgba(20, 20, 40, 0.06);
+  --shadow: 0 1px 2px rgba(20, 20, 40, 0.05), 0 4px 16px rgba(20, 20, 40, 0.06);
+  --shadow-lg: 0 12px 32px rgba(20, 20, 40, 0.16);
+
+  color-scheme: light;
+}
+
+/* Dark theme: chosen in Settings, or following the system when Settings says "System". */
+:root[data-theme="dark"] {
+  --bg: #0e0e12;
+  --surface: #17171d;
+  --surface-muted: #1f1f27;
+  --surface-hover: #26262f;
+  --border: #2a2a34;
+  --border-strong: #3a3a46;
+  --text: #ececf2;
+  --text-muted: #a0a0b2;
+  --text-faint: #6f6f80;
+  --focus: #c08af0;
+
+  --brand-soft: rgba(239, 87, 146, 0.14);
+  --success: #3ccf98;
+  --success-soft: rgba(60, 207, 152, 0.12);
+  --warning: #f0a43a;
+  --warning-soft: rgba(240, 164, 58, 0.13);
+  --danger: #ff6b81;
+  --danger-soft: rgba(255, 107, 129, 0.12);
+  --info: #7ca4ff;
+  --info-soft: rgba(124, 164, 255, 0.13);
+
+  --bubble-in: #24242d;
+  --bubble-out: #36264a;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #0e0e12;
+    --surface: #17171d;
+    --surface-muted: #1f1f27;
+    --surface-hover: #26262f;
+    --border: #2a2a34;
+    --border-strong: #3a3a46;
+    --text: #ececf2;
+    --text-muted: #a0a0b2;
+    --text-faint: #6f6f80;
+    --focus: #c08af0;
+
+    --brand-soft: rgba(239, 87, 146, 0.14);
+    --success: #3ccf98;
+    --success-soft: rgba(60, 207, 152, 0.12);
+    --warning: #f0a43a;
+    --warning-soft: rgba(240, 164, 58, 0.13);
+    --danger: #ff6b81;
+    --danger-soft: rgba(255, 107, 129, 0.12);
+    --info: #7ca4ff;
+    --info-soft: rgba(124, 164, 255, 0.13);
+
+    --bubble-in: #24242d;
+    --bubble-out: #36264a;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+
+    color-scheme: dark;
+  }
+}

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import cookie from "@fastify/cookie";
 import formbody from "@fastify/formbody";
@@ -7,7 +10,12 @@ import Fastify, { FastifyInstance } from "fastify";
 import { Env } from "../../apps/server/src/config/env";
 import { registerHttp } from "../../apps/server/src/http/setup";
 import { registerApiRoutes } from "../../apps/server/src/routes/api";
-import { registerConsoleRoutes } from "../../apps/server/src/routes/console";
+import {
+  CONSOLE_CSP,
+  findWebDist,
+  registerConsoleRoutes
+} from "../../apps/server/src/routes/console";
+import { registerSecurityHeaders } from "../../apps/server/src/plugins/securityHeaders";
 import { registerOauthRoutes } from "../../apps/server/src/routes/oauth";
 import { IgService } from "../../apps/server/src/services/ig";
 import { decryptSecret, isEncryptedSecret } from "../../apps/server/src/utils/crypto";
@@ -154,30 +162,53 @@ function createPrismaMock() {
   };
 }
 
+/** A stand-in for apps/web/dist, so these tests don't need the web app built. */
+function createFakeWebDist(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "instareply-web-"));
+  mkdirSync(path.join(dir, "assets"));
+  writeFileSync(
+    path.join(dir, "index.html"),
+    '<!doctype html><title>InstaReply</title><script type="module" src="/app/assets/index-abc.js"></script><div id="root"></div>'
+  );
+  writeFileSync(path.join(dir, "assets", "index-abc.js"), "console.log('console app');");
+  return dir;
+}
+
+const fakeWebDist = createFakeWebDist();
+
 async function buildApp(
   prisma: PrismaClient,
   env: Env,
-  ig: IgService = { sendMessage: async () => ({ messageId: "out_1", latencyMs: 1 }) }
+  ig: IgService = { sendMessage: async () => ({ messageId: "out_1", latencyMs: 1 }) },
+  webDist: string | null = fakeWebDist
 ): Promise<FastifyInstance> {
   const app = Fastify();
   registerHttp(app);
+  registerSecurityHeaders(app, { hsts: false });
   await app.register(formbody);
   await app.register(cookie, { secret: env.sessionSecret });
-  registerConsoleRoutes(app);
+  await registerConsoleRoutes(app, { webDist });
   registerApiRoutes(app, { prisma, ig, env, logger: app.log });
   registerOauthRoutes(app, { prisma, env, logger: app.log });
   return app;
 }
 
-test("GET /app renders the console shell; old URLs redirect to it", async () => {
+test("GET /app and every page under it serve the console with a strict CSP; old URLs redirect", async () => {
   const db = createPrismaMock();
   const app = await buildApp(db.prisma, createTestEnv());
 
   try {
-    const response = await app.inject({ method: "GET", url: "/app" });
-    assert.equal(response.statusCode, 200);
-    assert.match(response.body, /InstaReply Console/);
-    assert.match(response.body, /\/app\/static\/reactConsole\.js/);
+    for (const url of ["/app", "/app/", "/app/inbox", "/app/contacts?x=1", "/app/no/such/page"]) {
+      const response = await app.inject({ method: "GET", url });
+      assert.equal(response.statusCode, 200, url);
+      assert.match(response.body, /<div id="root">/, url);
+      assert.equal(response.headers["content-security-policy"], CONSOLE_CSP, url);
+      assert.equal(response.headers["cache-control"], "no-cache", url);
+    }
+
+    // Other routes keep the default policy.
+    const api = await app.inject({ method: "GET", url: "/api/app/state" });
+    assert.equal(api.headers["content-security-policy"], "frame-ancestors 'none'");
 
     for (const legacy of ["/app-react", "/admin"]) {
       const redirect = await app.inject({ method: "GET", url: legacy });
@@ -281,7 +312,10 @@ test("GET /oauth/meta/start handles missing oauth config", async () => {
   try {
     const response = await app.inject({ method: "GET", url: "/oauth/meta/start" });
     assert.equal(response.statusCode, 302);
-    assert.match(String(response.headers.location), /^\/app\?notice=OAuth%20not%20configured/);
+    assert.match(
+      String(response.headers.location),
+      /^\/app\/connection\?notice=OAuth%20not%20configured/
+    );
     assert.equal(db.connection.status, ConnectionStatus.ERROR);
     assert.match(String(db.connection.lastError), /META_APP_ID/);
   } finally {
@@ -346,21 +380,39 @@ test("GET /oauth/meta/callback rejects a missing or mismatched state", async () 
   }
 });
 
-test("the console script is served regardless of the working directory", async () => {
+test("console assets are served with long-lived caching; missing ones 404", async () => {
   const db = createPrismaMock();
-  const originalCwd = process.cwd();
   const app = await buildApp(db.prisma, createTestEnv());
 
   try {
-    process.chdir("/");
-    const response = await app.inject({ method: "GET", url: "/app/static/reactConsole.js" });
+    const response = await app.inject({ method: "GET", url: "/app/assets/index-abc.js" });
     assert.equal(response.statusCode, 200);
     assert.match(String(response.headers["content-type"]), /javascript/);
-    assert.match(response.body, /createRoot/);
+    assert.match(String(response.headers["cache-control"]), /immutable/);
+
+    const missing = await app.inject({ method: "GET", url: "/app/assets/nope.js" });
+    assert.equal(missing.statusCode, 404);
   } finally {
-    process.chdir(originalCwd);
     await app.close();
   }
+});
+
+test("without a built console, /app explains how to build it", async () => {
+  const db = createPrismaMock();
+  const app = await buildApp(db.prisma, createTestEnv(), undefined, null);
+
+  try {
+    const response = await app.inject({ method: "GET", url: "/app/inbox" });
+    assert.equal(response.statusCode, 503);
+    assert.match(response.body, /npm run build/);
+  } finally {
+    await app.close();
+  }
+});
+
+test("findWebDist picks the first folder that has an index.html", () => {
+  assert.equal(findWebDist(["/definitely/not/here", fakeWebDist]), fakeWebDist);
+  assert.equal(findWebDist(["/definitely/not/here"]), null);
 });
 
 test("GET /oauth/meta/callback exchanges the code and stores the account with an encrypted token", async () => {

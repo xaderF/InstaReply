@@ -1,0 +1,78 @@
+import type { ContactSegment, DraftSource, DraftStatus, DraftView, HoldReason } from "../api/types";
+import { formatPercent } from "./format";
+
+/** Plain-English wording for API enums, in one place so it's easy to reword. */
+
+export const SEGMENTS = [
+  "STRANGER",
+  "KNOWN",
+  "FRIEND",
+  "VIP"
+] as const satisfies readonly ContactSegment[];
+
+export const SEGMENT_LABEL: Record<ContactSegment, string> = {
+  STRANGER: "Stranger",
+  KNOWN: "Known",
+  FRIEND: "Friend",
+  VIP: "VIP"
+};
+
+export const SEGMENT_DESCRIPTION: Record<ContactSegment, string> = {
+  STRANGER: "Everyone new. The default for unknown accounts.",
+  KNOWN: "Customers you've talked to before.",
+  FRIEND: "People you know personally; usually answer yourself.",
+  VIP: "Important customers or partners; always check replies."
+};
+
+export const SOURCE_LABEL: Record<DraftSource, string> = {
+  TEMPLATE: "Template",
+  RULE: "Keyword rule",
+  LLM: "AI draft",
+  MANUAL: "Typed by you"
+};
+
+export const STATUS_LABEL: Record<DraftStatus, string> = {
+  PENDING: "Needs review",
+  SENDING: "Sending",
+  SENT: "Sent",
+  AUTO_SENT: "Sent automatically",
+  REJECTED: "Rejected",
+  FAILED: "Send failed",
+  EXPIRED: "Window closed",
+  SUPERSEDED: "Replaced by a newer message"
+};
+
+export const INTENT_LABEL: Record<string, string> = {
+  general_question: "General question",
+  pricing: "Pricing",
+  order_support: "Order support",
+  shipping: "Shipping",
+  refund: "Refund",
+  unknown: "Unclear"
+};
+
+export function intentLabel(intent: string): string {
+  return INTENT_LABEL[intent] ?? intent;
+}
+
+/** Why a draft is waiting for a person, in the words shown on its card. */
+export function holdReasonText(
+  draft: Pick<DraftView, "holdReason" | "confidence" | "customer">
+): string | null {
+  const reason: HoldReason | null = draft.holdReason;
+  if (!reason) return null;
+  const segment = SEGMENT_LABEL[draft.customer.segment];
+  switch (reason) {
+    case "POLICY_NO_AUTOSEND":
+      return `Auto-send is off for ${segment} contacts`;
+    case "POLICY_NEEDS_APPROVAL":
+      return `${segment} contacts need your approval`;
+    case "LOW_CONFIDENCE":
+      return `Low confidence (${formatPercent(draft.confidence)})`;
+    case "MODEL_FLAGGED":
+      return "The AI asked for a person to check this";
+  }
+}
+
+/** Statuses where the card offers Send / Reject / Regenerate. */
+export const ACTIONABLE_STATUSES: readonly DraftStatus[] = ["PENDING", "FAILED"];

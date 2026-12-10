@@ -31,7 +31,7 @@ const STATE_COOKIE = "ir_oauth_state";
 const STATE_COOKIE_PATH = "/oauth/meta";
 
 function redirectWithNotice(reply: FastifyReply, notice: string) {
-  return reply.redirect(`/app?notice=${encodeURIComponent(notice)}`);
+  return reply.redirect(`/app/connection?notice=${encodeURIComponent(notice)}`);
 }
 
 export function registerOauthRoutes(app: FastifyInstance, deps: OauthRouteDeps): void {

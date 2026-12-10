@@ -1,0 +1,10 @@
+.fields {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 420px;
+}
+
+.docs {
+  margin-top: var(--space-5);
+  font-size: var(--text-sm);
+}
