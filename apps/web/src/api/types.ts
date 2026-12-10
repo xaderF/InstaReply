@@ -11,7 +11,8 @@ export type {
   DraftView,
   ErrorResponse,
   MessageView,
-  PolicyView
+  PolicyView,
+  SendResponse
 } from "@server/http/schemas";
 
 import type { ContactView, DraftView } from "@server/http/schemas";

@@ -18,13 +18,13 @@ Why this order: the inbox (1) turns stored drafts into something you can act on,
 
 **Step-by-step plan for sections 0 and 1 (plus the frontend move):** [`milestone-1-plan.md`](milestone-1-plan.md).
 
-**Frontend note:** every feature here adds a screen. If you're planning to move the console from the single `reactConsole.js` file to a Vite + React + TypeScript app (`apps/web`), do that **before** feature 1's UI, not after you've added four more tabs to the old file. [TanStack Query](https://tanstack.com/query) is worth adopting at the same time: its cache invalidation pairs well with the live events in feature 5.
+**Frontend note:** the console is now a Vite + React + TypeScript app in `apps/web` with [TanStack Query](https://tanstack.com/query). New screens go in `apps/web/src/features/`; its cache invalidation pairs well with the live events in feature 5.
 
 ---
 
 ## 0. Foundations
 
-**Done (December 2026):** 0a–0d, plus the backend half of feature 1 (worker drafts and the inbox endpoints). See [`milestone-1-plan.md`](milestone-1-plan.md).
+**Done (December 2026):** 0a–0d and feature 1 (worker drafts, inbox endpoints, and the inbox screen in the new `apps/web` console). See [`milestone-1-plan.md`](milestone-1-plan.md).
 
 These small changes make every feature after them easier.
 

@@ -9,7 +9,14 @@ import {
 } from "@tanstack/react-query";
 import { api, isConflict, post } from "./client";
 import { queryKeys } from "./keys";
-import type { DraftCounts, DraftListResponse, DraftStatus, DraftView, MessageView } from "./types";
+import type {
+  DraftCounts,
+  DraftListResponse,
+  DraftStatus,
+  DraftView,
+  MessageView,
+  SendResponse
+} from "./types";
 
 /** Until live updates (roadmap feature 5), the inbox polls. */
 export const INBOX_POLL_MS = 15_000;
@@ -106,7 +113,7 @@ export type DraftActionResult = "done" | "already-handled";
  * means someone else (another tab, a retry) handled it first, so the card stays gone.
  */
 function useOptimisticDraftAction<TInput extends { draft: DraftView }>(
-  request: (input: TInput) => Promise<DraftView>
+  request: (input: TInput) => Promise<unknown>
 ) {
   const client = useQueryClient();
   return useMutation<DraftActionResult, Error, TInput, Snapshot>({
@@ -133,7 +140,7 @@ function useOptimisticDraftAction<TInput extends { draft: DraftView }>(
 
 export function useApproveDraft() {
   return useOptimisticDraftAction(({ draft, text }: { draft: DraftView; text?: string }) =>
-    post<DraftView>(`/api/drafts/${draft.id}/approve`, text === undefined ? {} : { text })
+    post<SendResponse>(`/api/drafts/${draft.id}/approve`, text === undefined ? {} : { text })
   );
 }
 

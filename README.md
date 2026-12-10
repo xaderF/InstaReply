@@ -30,7 +30,8 @@ This is intentionally an MVP, not a production-ready SaaS.
 
 ## Verified Status (December 2, 2026)
 
-- `npm run test` -> 70/70 unit tests passing (no database needed)
+- `npm run test` -> 72/72 server unit tests passing (no database needed)
+- `npm run test:web` -> 18/18 console tests passing (Vitest + Testing Library: API client, labels, countdown, inbox send/reject/rollback)
 - `npm run test:integration` -> 30/30 passing against a real Postgres, including two simultaneous sends of one draft (exactly one goes out)
 - `npm run test:coverage:all` (both suites) -> 96% of lines, 88% of branches, 92% of functions
 - `npm run typecheck` (source, tests and scripts), `npm run lint`, `npm run format:check` and `npm run build` -> pass
@@ -119,8 +120,10 @@ curl http://localhost:3000/health
 npm run seed
 ```
 
-7. Open the console and sign in with `ADMIN_PASSWORD`:
+7. Build the console once (`npm run build`), then open it and sign in with `ADMIN_PASSWORD`:
 `http://localhost:3000/app`
+
+   While working on the console, run `npm run web:dev` alongside `npm run dev` and open `http://localhost:5173/app/` instead. It reloads on save and forwards API calls to the server on :3000.
 
 ### Or run everything in Docker
 
@@ -199,14 +202,16 @@ The `Dockerfile` builds a production image (multi-stage, runs as a non-root user
 ## NPM Scripts
 
 - `npm run dev` - start dev server with watch mode
-- `npm run build` - compile TypeScript into `dist/`
+- `npm run web:dev` - console dev server with hot reload (`http://localhost:5173/app/`)
+- `npm run build` - compile the server into `dist/` and build the console into `apps/web/dist/`
 - `npm run start` - run compiled server
 - `npm run test` - run Node test suite via `tsx`
+- `npm run test:web` - console tests (Vitest)
 - `npm run test:coverage` - run the unit tests with a coverage report
 - `npm run test:integration` - run integration tests against the test database (`TEST_DATABASE_URL`, default `localhost:55433`; refuses non-local hosts)
 - `npm run test:coverage:all` - coverage for unit + integration tests
 - `npm run db:test:up` / `npm run db:test:down` - start/stop the in-memory test Postgres
-- `npm run typecheck` - type-check source, tests and scripts
+- `npm run typecheck` - type-check server, tests, scripts and the console
 - `npm run lint` - ESLint
 - `npm run format` / `npm run format:check` - Prettier
 - `npm run seed` - load demo contacts and conversations (refuses to run with `NODE_ENV=production`)
@@ -230,8 +235,8 @@ Public (no login):
 Requires a session (pages redirect to `/login`, `/api/*` returns `401`):
 
 - `GET /` -> redirects to `/app`
-- `GET /app` - console
-- `GET /app/static/reactConsole.js`
+- `GET /app`, `GET /app/*` - console (single-page app; strict Content-Security-Policy)
+- `GET /app/assets/*` - console JS/CSS (hashed names, cached for a year)
 - `POST /logout`
 - `GET /api/app/state`
 - `POST /api/app/connection/manual`
@@ -258,6 +263,15 @@ Browsable API docs (OpenAPI, generated from the same Zod schemas that validate r
 ## Repo Layout
 
 ```text
+apps/web/src/                 console: Vite + React + TypeScript + TanStack Query
+  api/                        fetch client, query hooks, types shared with the server
+  app/                        router, providers, query client
+  components/ui/              Button, Card, Badge, Switch, SegmentedControl, …
+  components/domain/          segment/status/connection badges, avatar
+  components/layout/          AppShell (sidebar)
+  features/                   one folder per page: inbox, overview, contacts, policies, connection, settings
+  lib/                        formatting, plain-English labels, display settings
+  styles/tokens.css           every color, radius, shadow and spacing value (restyle here)
 apps/server/src/
   config/env.ts               env validation (zod)
   db/prisma.ts
@@ -268,7 +282,7 @@ apps/server/src/
   routes/
     webhook.ts                Meta webhook verify + ingest, background worker
     api.ts                    JSON API for the console
-    console.ts                serves the React console
+    console.ts                serves the built console (apps/web/dist) under /app
     oauth.ts                  Meta OAuth (with state)
     drafts.ts                 approval inbox endpoints
   services/
@@ -284,7 +298,6 @@ apps/server/src/
     llmShared.ts              shared prompt + fallback draft
     ig.ts, policy.ts, rules.ts
   utils/                      crypto, html escaping, signature check, errors
-  public/reactConsole.js      console UI
 prisma/schema.prisma
 prisma/migrations/
 scripts/seed.ts               demo data

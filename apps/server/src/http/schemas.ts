@@ -147,6 +147,7 @@ export const sendResponseSchema = z.object({
   draftId: z.string(),
   outboundMessageId: z.string()
 });
+export type SendResponse = z.infer<typeof sendResponseSchema>;
 
 // ---- /api/drafts and /api/threads ----
 

@@ -2,11 +2,11 @@
 
 This turns the first part of [`roadmap.md`](roadmap.md) (section 0, the frontend note, and feature 1) into steps you can build and merge one at a time. Each step leaves the app working and tested.
 
-**Status (December 9, 2026):** steps 1–5 are done. Two small differences from the plan below:
+**Status (December 9, 2026):** steps 1–8 are done. Differences from the plan below:
 - **Testing:** the worker and sender are tested against real Postgres (`tests/integration/`) instead of mocks.
 - **Dependencies:** `openai` was upgraded from v4 to v7, because v4 doesn't support Zod 4.
-
-Steps 6–8 (frontend) are next.
+- **Frontend:** step 6 got a new design instead of the old CSS, and the old console was removed right away instead of being kept at `/app-legacy`. Restyle through `apps/web/src/styles/tokens.css`. The router is react-router 7, because v8 needs Node 22.22+.
+- **OAuth notices** now land on `/app/connection` instead of `/app`.
 
 **End result:** every reply the system drafts lands in an inbox where you can send it, edit and send it, regenerate it, or reject it. The console is a Vite + React + TypeScript app that shares its API types with the server.
 

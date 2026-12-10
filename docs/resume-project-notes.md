@@ -22,7 +22,7 @@ InstaReply is an Instagram DM auto-responder MVP that receives Meta webhook even
   - deterministic keyword rules first (`apps/server/src/services/rules.ts`)
   - LLM fallback with schema validation (`apps/server/src/services/llm.ts`)
 - Guardrails for safety and operational control (empty/self messages, confidence threshold, approval gating) (`apps/server/src/routes/webhook.ts`)
-- Console for policy tuning, contact labeling, and manual send workflow (`apps/server/src/routes/api.ts`, `apps/server/src/public/reactConsole.js`)
+- Console for policy tuning, contact labeling, and manual send workflow (`apps/server/src/routes/api.ts`, `apps/web/src/features/`)
 - Meta webhook subscription handshake (`hub.challenge`) with constant-time verify-token check (`apps/server/src/routes/webhook.ts`)
 - Password login with HMAC-signed, httpOnly, SameSite session cookies; deny-by-default route guard; login rate limiting; open-redirect-safe `next` (`apps/server/src/plugins/auth.ts`)
 - AES-256-GCM encryption at rest for Instagram access tokens, with automatic upgrade of legacy plaintext rows (`apps/server/src/utils/crypto.ts`, `apps/server/src/services/connection.ts`)
