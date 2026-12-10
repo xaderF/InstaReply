@@ -11,14 +11,18 @@ This is intentionally an MVP, not a production-ready SaaS.
 - Secure webhook ingestion with HMAC verification (`X-Hub-Signature-256`)
 - Async queue-based processing (fast webhook ACK + background work)
 - Idempotent persistence with Prisma + PostgreSQL
-- Rule-first reply drafting with OpenAI fallback
+- Reply drafting: segment template → keyword rules (editable in the console) → LLM
+- A business knowledge base the LLM answers from (and holds the reply when the answer isn't there), with a "Try it" preview that runs the full pipeline without saving or sending
+- Approval inbox: edit/send, regenerate or reject drafts; atomic sends that can't double-send; Meta's 24-hour window enforced
+- Live updates over Server-Sent Events (new drafts appear without a refresh)
+- Analytics computed in SQL: automation rate, reply-time percentiles, draft sources, AI token usage and cost, time-zone-correct daily buckets
 - Segment-based automation policies (`FRIEND`, `KNOWN`, `STRANGER`, `VIP`)
 - Meta webhook subscription handshake (`hub.challenge` verification)
 - Password-protected console with signed, httpOnly session cookies (deny-by-default routing, login rate limiting)
 - AES-256-GCM encryption at rest for Instagram access tokens
 - Meta OAuth with a CSRF-safe `state` parameter
-- Pluggable LLM providers (OpenAI or Anthropic) behind one interface
-- React console (`/app`) for Instagram connection + policy/contact/reply controls
+- Pluggable LLM providers (OpenAI or Anthropic) behind one interface, with prompt caching for the business facts and every call recorded
+- React + TypeScript console (`/app`): inbox, analytics, knowledge, rules, contacts, policies, Instagram connection
 
 ## Stack
 
@@ -28,15 +32,15 @@ This is intentionally an MVP, not a production-ready SaaS.
 - OpenAI API (`chat.completions`) or Anthropic API (Claude, structured outputs)
 - Meta Graph API (Instagram outbound messaging)
 
-## Verified Status (December 2, 2026)
+## Verified Status (December 9, 2026)
 
-- `npm run test` -> 72/72 server unit tests passing (no database needed)
-- `npm run test:web` -> 18/18 console tests passing (Vitest + Testing Library: API client, labels, countdown, inbox send/reject/rollback)
-- `npm run test:integration` -> 30/30 passing against a real Postgres, including two simultaneous sends of one draft (exactly one goes out)
-- `npm run test:coverage:all` (both suites) -> 96% of lines, 88% of branches, 92% of functions
+- `npm run test` -> 88/88 server unit tests passing (no database needed)
+- `npm run test:web` -> 33/33 console tests passing (Vitest + Testing Library: API client, inbox send/reject/rollback, rule reordering with rollback, knowledge budget, "Try it", analytics, live-update reconnects)
+- `npm run test:integration` -> 55/55 passing against a real Postgres: two simultaneous sends of one draft (exactly one goes out), live events over a real HTTP stream, analytics with exact numbers and time-zone edge cases, previews that write nothing
+- `npm run test:coverage:all` (both server suites) -> 97% of lines, 89% of branches, 92% of functions
 - `npm run typecheck` (source, tests and scripts), `npm run lint`, `npm run format:check` and `npm run build` -> pass
 - `npm run perf:webhook` -> passes (quick benchmark)
-- `npx prisma migrate deploy` on a fresh Postgres 16 database -> applies `0_init` and `1_add_indexes`
+- `npx prisma migrate deploy` on a fresh Postgres 16 database -> applies `0_init` through `5_llm_calls`
 - Manual smoke test against a real server + database: login/logout, webhook verification, signed webhook ingestion, token encryption, `/health` returning 503 when the database is down, clean shutdown on SIGTERM, demo seed data showing in the console
 - Docker image builds, applies migrations on start, serves the console, and shuts down cleanly on `docker stop`
 - CI (GitHub Actions) runs typecheck, lint, format check, tests and build on every push and pull request
@@ -75,6 +79,7 @@ Set these values:
 | `LLM_PROVIDER` | no | `openai` (default) or `anthropic` |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | if `openai` | Default model `gpt-4.1-mini` |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | if `anthropic` | Default model `claude-opus-5-5` |
+| `LLM_PRICE_INPUT_PER_MTOK`, `LLM_PRICE_OUTPUT_PER_MTOK`, `LLM_PRICE_CACHE_READ_PER_MTOK`, `LLM_PRICE_CACHE_WRITE_PER_MTOK` | no | USD per million tokens, from your provider's pricing page. Only used for the analytics spend estimate; leave empty to see token counts only |
 
 Note: for local-only testing without real Meta/LLM calls, the Meta and LLM values can be placeholders. `DATABASE_URL` must point to a working Postgres, and the three console secrets must be real values in the right format (the server refuses to start otherwise).
 
@@ -253,6 +258,23 @@ Approval inbox:
 - `POST /api/drafts/:id/reject` - body `{ reason? }`
 - `POST /api/drafts/:id/regenerate` - re-draft with the template/rules/LLM chain
 - `GET /api/threads/:id/messages?limit=50` - conversation history, oldest first
+- `POST /api/drafts/preview` - body `{ text, segment? }`; the reply the pipeline would produce and whether it would be auto-sent. Saves and sends nothing (AI drafts are real calls)
+
+Knowledge base:
+
+- `GET /api/knowledge`, `POST /api/knowledge`, `PUT /api/knowledge/:id`, `DELETE /api/knowledge/:id` - facts the AI answers from, with prompt-budget usage
+- `GET /api/business-profile`, `PUT /api/business-profile` - name, description, tone, sign-off
+
+Keyword rules:
+
+- `GET /api/rules`, `POST /api/rules`, `PUT /api/rules/:id`, `DELETE /api/rules/:id`
+- `POST /api/rules/reorder` - body `{ ids }`: every rule's ID, first to last
+- `POST /api/rules/test` - body `{ text, segment? }`: which rule would answer (free, changes nothing)
+
+Analytics and live updates:
+
+- `GET /api/analytics/summary?from=YYYY-MM-DD&to=YYYY-MM-DD&tz=America/Toronto` - default: the last 30 days
+- `GET /api/events` - Server-Sent Events: `message.received`, `draft.created`, `draft.updated`, `connection.updated`
 
 Every error response has the shape `{ "error": { "code", "message", "details?" } }`.
 
@@ -284,11 +306,19 @@ apps/server/src/
     api.ts                    JSON API for the console
     console.ts                serves the built console (apps/web/dist) under /app
     oauth.ts                  Meta OAuth (with state)
-    drafts.ts                 approval inbox endpoints
+    drafts.ts                 approval inbox endpoints + reply preview
+    knowledge.ts              knowledge base + business profile
+    rules.ts                  keyword rules (CRUD, reorder, test)
+    analytics.ts              analytics summary
+    events.ts                 Server-Sent Events stream
   services/
     connection.ts             IG connection + token encryption/decryption
     replySender.ts            the only code that sends replies (atomic claim, 24h window)
     drafting.ts               template → rule → LLM choice, hold reasons
+    knowledge.ts              business facts → prompt context, with a character budget and cache
+    rules.ts                  keyword matching + database-backed rules with a cache
+    events.ts                 in-process event bus for live updates
+    analytics.ts              SQL metrics (time-zone aware), cached 60s
     conversationContext.ts    thread history for the LLM prompt, trimmed to a budget
     drafts.ts                 inbox queries, pagination, reject/regenerate
     consoleState.ts           builds the console's state payload
@@ -296,6 +326,7 @@ apps/server/src/
     metaOauth.ts              Meta OAuth/Graph helpers
     llm.ts, llmAnthropic.ts   LLM providers behind one interface
     llmShared.ts              shared prompt + fallback draft
+    llmCalls.ts               the per-call usage record (tokens, latency, cache hits)
     ig.ts, policy.ts, rules.ts
   utils/                      crypto, html escaping, signature check, errors
 prisma/schema.prisma
@@ -310,6 +341,8 @@ docs/roadmap.md               feature plan
 ## Current Limitations
 
 - In-memory queue only (no durable broker or retries)
+- Live updates reach browsers connected to the same server instance (several instances would need Redis pub/sub or Postgres LISTEN/NOTIFY)
+- The knowledge base puts every enabled fact in the prompt (up to ~8,000 characters); retrieval (RAG) is planned for when that's outgrown
 - Single operator account (one shared password, no per-user accounts)
 - Single Instagram connection per deployment
 - Login rate limiting is in-memory (resets on restart, per server instance)

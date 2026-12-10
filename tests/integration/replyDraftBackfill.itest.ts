@@ -69,11 +69,19 @@ test("demo seed creates pending, failed and auto-sent drafts", async () => {
   const { seedDemoData } = await import("../../scripts/seed");
   await seedDemoData(prisma);
 
-  const counts = await prisma.replyDraft.groupBy({ by: ["status"], _count: true });
+  // The hand-written conversations (the generated history for Analytics is tested in seed.itest).
+  const handWritten = { thread: { igThreadId: { startsWith: "demo_thread_" } } };
+  const counts = await prisma.replyDraft.groupBy({
+    by: ["status"],
+    where: handWritten,
+    _count: true
+  });
   const byStatus = Object.fromEntries(counts.map((c) => [c.status, c._count]));
   assert.deepEqual(byStatus, { PENDING: 3, FAILED: 1, AUTO_SENT: 3 });
 
-  const autoSent = await prisma.replyDraft.findMany({ where: { status: DraftStatus.AUTO_SENT } });
+  const autoSent = await prisma.replyDraft.findMany({
+    where: { status: DraftStatus.AUTO_SENT }
+  });
   assert.ok(
     autoSent.every((d) => d.sentMessageId),
     "auto-sent drafts point at their reply"

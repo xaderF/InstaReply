@@ -24,7 +24,7 @@ Why this order: the inbox (1) turns stored drafts into something you can act on,
 
 ## 0. Foundations
 
-**Done (December 2026):** 0a–0d and feature 1 (worker drafts, inbox endpoints, and the inbox screen in the new `apps/web` console). See [`milestone-1-plan.md`](milestone-1-plan.md).
+**Done (December 2026):** features 0–6, except feature 3's phase B (retrieval), which isn't needed until the facts outgrow the prompt. The "Backend depth" items at the end are still open. 0a–0d and feature 1 (worker drafts, inbox endpoints, and the inbox screen in the new `apps/web` console). See [`milestone-1-plan.md`](milestone-1-plan.md).
 
 These small changes make every feature after them easier.
 
@@ -191,6 +191,13 @@ Almost nothing new. The inbox's "Show conversation" (feature 1) already displays
 
 ## 3. Business knowledge base
 
+**Done (December 2026): phase A.** Differences from the plan:
+- Facts that don't fit the budget are left out whole, never cut mid-sentence, and the Knowledge page flags them ("Doesn't fit").
+- With Anthropic, the business facts are a separate system block with a cache breakpoint. Cache reads are recorded per call, so the Analytics page shows whether caching works.
+- The preview also says what the policy would do: auto-send, or wait and why.
+
+Phase B (retrieval) is still open.
+
 **Goal:** let the owner write down facts (prices, shipping, hours, return policy) so replies contain real answers instead of "it depends on your needs".
 
 ### Phase A: everything in the prompt (build this first)
@@ -256,6 +263,12 @@ The preview endpoint is the best demo feature in the app: type "do you ship to C
 
 ## 4. Rules editable in the UI
 
+**Done (December 2026).** Additions to the plan:
+- Each rule has its own confidence, so a rule can deliberately stay under the 60% auto-send bar.
+- "Always require approval" has its own hold reason (`RULE_NEEDS_APPROVAL`), so the inbox can say which rule held a reply.
+- Keywords ending in a symbol ("c++") now match: the pattern uses lookarounds instead of `\b`.
+- The rules "Try it" uses `/api/rules/test`, which is free. The Knowledge page's uses the full preview, which may call the AI.
+
 **Goal:** move the hard-coded keyword rules in `services/rules.ts` into the database so the owner can manage them.
 
 ### Backend
@@ -303,6 +316,8 @@ model ReplyRule {
 
 ## 5. Live updates (Server-Sent Events)
 
+**Done (December 2026)**, without the optional browser notifications. While the stream is connected, the inbox stops polling. If the browser gives up on the stream (for example, the session expired), polling resumes.
+
 **Goal:** new messages and drafts appear in the console without a refresh.
 
 **Why SSE rather than WebSockets:** updates only flow server → browser, SSE reconnects automatically, it's plain HTTP, and the session cookie is sent automatically, so the existing auth works without changes.
@@ -330,6 +345,12 @@ model ReplyRule {
 ---
 
 ## 6. Analytics
+
+**Done (December 2026).** Differences from the plan:
+- `LlmCall` has no `draftId`: the call happens before the draft exists.
+- Spend uses prices you set in `LLM_PRICE_*`, not a hard-coded price table, so it can't go stale.
+- The charts are plain SVG (no chart library), following the dataviz guidance: thin stacked columns, a legend, a tooltip and a table view.
+- The indexes listed below already existed.
 
 **Goal:** show what the automation is doing: volume, how much it handles on its own, how fast replies go out, and what customers ask about.
 
