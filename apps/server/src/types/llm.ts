@@ -29,4 +29,6 @@ export type DraftInput = {
   /** Earlier messages in the same thread, oldest first, already trimmed to a budget. */
   history: HistoryEntry[];
   contactSegment: ContactSegment;
+  /** The owner's facts and profile (knowledge base); empty when none are written yet. */
+  businessContext?: string;
 };

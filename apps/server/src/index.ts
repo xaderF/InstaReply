@@ -8,16 +8,22 @@ import { registerHttp } from "./http/setup";
 import { registerAuth } from "./plugins/auth";
 import { registerSecurityHeaders } from "./plugins/securityHeaders";
 import { InMemoryQueue } from "./queue/inMemoryQueue";
+import { registerAnalyticsRoutes } from "./routes/analytics";
 import { registerApiRoutes } from "./routes/api";
 import { registerConsoleRoutes } from "./routes/console";
 import { registerDraftRoutes } from "./routes/drafts";
+import { registerEventRoutes } from "./routes/events";
+import { registerKnowledgeRoutes } from "./routes/knowledge";
 import { registerOauthRoutes } from "./routes/oauth";
+import { registerRuleRoutes } from "./routes/rules";
 import { createWebhookWorker, registerWebhookRoutes } from "./routes/webhook";
+import { AnalyticsService } from "./services/analytics";
 import { encryptLegacyTokens, getConnectedCredentials } from "./services/connection";
 import { InstagramGraphService } from "./services/ig";
 import { recoverStuckSends } from "./services/replySender";
+import { KnowledgeService } from "./services/knowledge";
 import { createLlmService } from "./services/llm";
-import { KeywordRulesService } from "./services/rules";
+import { DbRulesService } from "./services/rules";
 import { ParsedWebhookJob } from "./types/meta";
 
 async function bootstrap(): Promise<void> {
@@ -56,8 +62,16 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  const llm = createLlmService(env, app.log);
-  const rules = new KeywordRulesService();
+  // Every AI call is recorded for the analytics page. Best-effort: a failed insert is logged,
+  // never allowed to affect the reply.
+  const llm = createLlmService(env, app.log, (call) => {
+    prisma.llmCall.create({ data: call }).catch((error: unknown) => {
+      app.log.warn({ error }, "Couldn't record LLM call");
+    });
+  });
+  const rules = new DbRulesService(prisma);
+  const knowledge = new KnowledgeService(prisma);
+  const analytics = new AnalyticsService(prisma, env.llmPrices);
   const ig = new InstagramGraphService({
     accessToken: env.metaAccessToken,
     businessAccountId: env.metaIgBusinessAccountId,
@@ -80,6 +94,7 @@ async function bootstrap(): Promise<void> {
       prisma,
       llm,
       rules,
+      knowledge,
       ig
     })
   );
@@ -99,7 +114,11 @@ async function bootstrap(): Promise<void> {
   registerWebhookRoutes(app, { env, logger: app.log, queue });
   await registerConsoleRoutes(app, { cacheIndex: env.isProduction });
   registerApiRoutes(app, { prisma, ig, env, logger: app.log });
-  registerDraftRoutes(app, { prisma, ig, env, logger: app.log, rules, llm });
+  registerDraftRoutes(app, { prisma, ig, env, logger: app.log, rules, llm, knowledge });
+  registerKnowledgeRoutes(app, { prisma, knowledge });
+  registerRuleRoutes(app, { prisma, rules });
+  registerAnalyticsRoutes(app, { analytics });
+  registerEventRoutes(app);
   registerOauthRoutes(app, { prisma, env, logger: app.log });
 
   app.addHook("onClose", async () => {

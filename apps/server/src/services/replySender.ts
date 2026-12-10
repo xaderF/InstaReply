@@ -10,6 +10,7 @@ import { Env } from "../config/env";
 import { ConflictError, NotFoundError, UpstreamError, WindowClosedError } from "../http/errors";
 import { toErrorMessage } from "../utils/errors";
 import { resolveOutboundSenderId } from "./consoleState";
+import { events } from "./events";
 import { IgService } from "./ig";
 
 /**
@@ -69,6 +70,7 @@ export async function sendDraft(
       where: { id: draftId },
       data: { status: DraftStatus.EXPIRED, decidedAt: now }
     });
+    events.emit("draft.updated", { draftId, status: DraftStatus.EXPIRED });
     throw new WindowClosedError();
   }
 
@@ -91,6 +93,7 @@ export async function sendDraft(
         }
       })
     ]);
+    events.emit("draft.updated", { draftId, status: DraftStatus.FAILED });
     throw new UpstreamError("Instagram didn't accept the message. Check the logs for details.");
   }
 
@@ -129,6 +132,7 @@ export async function sendDraft(
     })
   ]);
 
+  events.emit("draft.updated", { draftId, status: updated.status });
   return { draft: updated, outboundMessageId: outbound.id };
 }
 

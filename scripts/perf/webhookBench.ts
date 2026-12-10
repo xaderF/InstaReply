@@ -248,7 +248,8 @@ function createBenchmarkEnv(appSecret: string): Env {
     openaiApiKey: "benchmark_openai_key",
     openaiModel: "gpt-4.1-mini",
     anthropicApiKey: "",
-    anthropicModel: "claude-opus-5-5"
+    anthropicModel: "claude-opus-5-5",
+    llmPrices: null
   };
 }
 

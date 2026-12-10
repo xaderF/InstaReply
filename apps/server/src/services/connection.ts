@@ -1,6 +1,7 @@
 import { ConnectionStatus, InstagramConnection, PrismaClient } from "@prisma/client";
 import type { ConnectionView } from "../http/schemas";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../utils/crypto";
+import { events } from "./events";
 
 /** Connection fields that are safe to return to the browser (never the access token). */
 export function toConnectionView(connection: InstagramConnection): ConnectionView {
@@ -49,7 +50,7 @@ export async function upsertConnectedInstagramConnection(
 ): Promise<InstagramConnection> {
   const record = await getOrCreateInstagramConnection(prisma);
 
-  return prisma.instagramConnection.update({
+  const updated = await prisma.instagramConnection.update({
     where: { id: record.id },
     data: {
       status: ConnectionStatus.CONNECTED,
@@ -63,6 +64,8 @@ export async function upsertConnectedInstagramConnection(
       lastError: null
     }
   });
+  events.emit("connection.updated", { status: updated.status });
+  return updated;
 }
 
 /**
@@ -131,7 +134,7 @@ export async function disconnectInstagramConnection(
 ): Promise<InstagramConnection> {
   const record = await getOrCreateInstagramConnection(prisma);
 
-  return prisma.instagramConnection.update({
+  const updated = await prisma.instagramConnection.update({
     where: { id: record.id },
     data: {
       status: ConnectionStatus.DISCONNECTED,
@@ -145,4 +148,6 @@ export async function disconnectInstagramConnection(
       connectedAt: null
     }
   });
+  events.emit("connection.updated", { status: updated.status });
+  return updated;
 }

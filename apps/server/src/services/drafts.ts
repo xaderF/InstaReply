@@ -8,7 +8,8 @@ import type {
   MessageView
 } from "../http/schemas";
 import { buildHistory } from "./conversationContext";
-import { DraftingDeps, generateReply } from "./drafting";
+import { DraftingDeps, generateReply, holdReasonFor } from "./drafting";
+import { events } from "./events";
 import { ensurePolicy } from "./policy";
 import {
   REPLY_WINDOW_MS,
@@ -19,7 +20,12 @@ import {
 
 /** Queries and state changes behind the inbox endpoints (routes/drafts.ts). */
 
-type DraftWithMessage = ReplyDraft & { message: Message };
+type DraftWithMessage = ReplyDraft & {
+  message: Message;
+  rule?: { id: string; name: string } | null;
+};
+
+const DRAFT_INCLUDE = { message: true, rule: { select: { id: true, name: true } } } as const;
 
 // ---- cursor pagination ----
 // Pages are ordered newest first by (createdAt, id). The id breaks ties, so two drafts created
@@ -62,6 +68,7 @@ export async function toDraftViews(
     decidedAt: draft.decidedAt?.toISOString() ?? null,
     expiresAt: replyWindowExpiresAt(draft.message.receivedAt).toISOString(),
     threadId: draft.threadId,
+    rule: draft.rule ?? null,
     customer: {
       igId: draft.message.senderIgId,
       segment: segmentBySender.get(draft.message.senderIgId) ?? "STRANGER"
@@ -75,7 +82,7 @@ export async function toDraftViews(
 }
 
 async function getDraftView(prisma: PrismaClient, id: string): Promise<DraftView> {
-  const draft = await prisma.replyDraft.findUnique({ where: { id }, include: { message: true } });
+  const draft = await prisma.replyDraft.findUnique({ where: { id }, include: DRAFT_INCLUDE });
   if (!draft) throw new NotFoundError("Draft not found");
   const [view] = await toDraftViews(prisma, [draft]);
   return view;
@@ -118,7 +125,7 @@ export async function listDrafts(
           }
         : {})
     },
-    include: { message: true },
+    include: DRAFT_INCLUDE,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     // One extra row tells us whether there is another page.
     take: query.limit + 1
@@ -180,6 +187,7 @@ export async function rejectDraft(
     data: { status: DraftStatus.REJECTED, rejectReason: reason || null, decidedAt: now }
   });
   if (result.count === 0) await throwDraftUnavailable(prisma, id);
+  events.emit("draft.updated", { draftId: id, status: DraftStatus.REJECTED });
   return getDraftView(prisma, id);
 }
 
@@ -209,13 +217,17 @@ export async function regenerateDraft(
     data: {
       text: generated.reply,
       source: generated.source,
+      ruleId: generated.rule?.id ?? null,
       intent: generated.intent,
       confidence: generated.confidence,
       finalText: null,
-      status: DraftStatus.PENDING
+      status: DraftStatus.PENDING,
+      holdReason: holdReasonFor(policy, generated) ?? draft.holdReason
     }
   });
   if (result.count === 0) await throwDraftUnavailable(prisma, id);
+  if (generated.rule) await deps.rules.recordMatch(generated.rule.id);
+  events.emit("draft.updated", { draftId: id, status: DraftStatus.PENDING });
   return getDraftView(prisma, id);
 }
 

@@ -13,6 +13,8 @@ import { IgService } from "../services/ig";
 import { LlmService } from "../services/llm";
 import { buildHistory } from "../services/conversationContext";
 import { generateReply, holdReasonFor } from "../services/drafting";
+import { events } from "../services/events";
+import { KnowledgeSource } from "../services/knowledge";
 import { ensurePolicy } from "../services/policy";
 import { SENDABLE_STATUSES, sendDraft } from "../services/replySender";
 import { RulesService } from "../services/rules";
@@ -32,6 +34,7 @@ type WorkerDeps = {
   prisma: PrismaClient;
   llm: LlmService;
   rules: RulesService;
+  knowledge?: KnowledgeSource;
   ig: IgService;
 };
 
@@ -131,6 +134,11 @@ export function createWebhookWorker(deps: WorkerDeps) {
         receivedAt
       }
     });
+    events.emit("message.received", {
+      messageId: inbound.id,
+      threadId: thread.id,
+      direction: inbound.direction
+    });
 
     if (!job.text.trim()) {
       await createSkipLog(deps.prisma, inbound.id, "Guardrail: empty message text");
@@ -183,12 +191,15 @@ export function createWebhookWorker(deps: WorkerDeps) {
         threadId: thread.id,
         text: generated.reply,
         source: generated.source,
+        ruleId: generated.rule?.id ?? null,
         intent: generated.intent,
         confidence: generated.confidence,
         status: DraftStatus.PENDING,
         holdReason
       }
     });
+    events.emit("draft.created", { draftId: draft.id, threadId: thread.id, status: draft.status });
+    if (generated.rule) await deps.rules.recordMatch(generated.rule.id);
 
     if (holdReason) {
       deps.logger.info({ draftId: draft.id, holdReason }, "Draft held for approval");

@@ -7,6 +7,7 @@ import { registerDraftRoutes } from "../../apps/server/src/routes/drafts";
 import { IgService } from "../../apps/server/src/services/ig";
 import { createTestEnv } from "../helpers/env";
 import { createTestPrisma, resetDatabase } from "./db";
+import { StaticRulesService } from "../../apps/server/src/services/rules";
 
 const prisma = createTestPrisma();
 let app: FastifyInstance;
@@ -28,7 +29,7 @@ beforeEach(async () => {
     ig,
     env: createTestEnv(),
     logger: app.log,
-    rules: { generateDraft: () => null },
+    rules: new StaticRulesService([]),
     llm: {
       generateDraft: async () => ({
         intent: "general_question",

@@ -30,7 +30,13 @@ const envSchema = z
     OPENAI_API_KEY: z.string().default(""),
     OPENAI_MODEL: z.string().default("gpt-4.1-mini"),
     ANTHROPIC_API_KEY: z.string().default(""),
-    ANTHROPIC_MODEL: z.string().default("claude-opus-5-5")
+    ANTHROPIC_MODEL: z.string().default("claude-opus-5-5"),
+    // Optional, for the analytics page's spend estimate: USD per million tokens, from your
+    // provider's pricing page. Leave unset (0) to show token counts only.
+    LLM_PRICE_INPUT_PER_MTOK: z.coerce.number().min(0).default(0),
+    LLM_PRICE_OUTPUT_PER_MTOK: z.coerce.number().min(0).default(0),
+    LLM_PRICE_CACHE_READ_PER_MTOK: z.coerce.number().min(0).default(0),
+    LLM_PRICE_CACHE_WRITE_PER_MTOK: z.coerce.number().min(0).default(0)
   })
   .superRefine((value, ctx) => {
     if (value.LLM_PROVIDER === "openai" && !value.OPENAI_API_KEY) {
@@ -69,7 +75,11 @@ export type Env = {
   openaiModel: string;
   anthropicApiKey: string;
   anthropicModel: string;
+  /** USD per million tokens, or null when no prices are set. */
+  llmPrices: LlmPrices | null;
 };
+
+export type LlmPrices = { input: number; output: number; cacheRead: number; cacheWrite: number };
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = envSchema.parse(source);
@@ -92,6 +102,15 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     openaiApiKey: parsed.OPENAI_API_KEY,
     openaiModel: parsed.OPENAI_MODEL,
     anthropicApiKey: parsed.ANTHROPIC_API_KEY,
-    anthropicModel: parsed.ANTHROPIC_MODEL
+    anthropicModel: parsed.ANTHROPIC_MODEL,
+    llmPrices:
+      parsed.LLM_PRICE_INPUT_PER_MTOK > 0 || parsed.LLM_PRICE_OUTPUT_PER_MTOK > 0
+        ? {
+            input: parsed.LLM_PRICE_INPUT_PER_MTOK,
+            output: parsed.LLM_PRICE_OUTPUT_PER_MTOK,
+            cacheRead: parsed.LLM_PRICE_CACHE_READ_PER_MTOK,
+            cacheWrite: parsed.LLM_PRICE_CACHE_WRITE_PER_MTOK
+          }
+        : null
   };
 }

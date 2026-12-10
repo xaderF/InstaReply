@@ -9,7 +9,7 @@ import {
 } from "@prisma/client";
 import { createWebhookWorker } from "../../apps/server/src/routes/webhook";
 import { IgService } from "../../apps/server/src/services/ig";
-import { KeywordRulesService } from "../../apps/server/src/services/rules";
+import { StaticRulesService } from "../../apps/server/src/services/rules";
 import { LlmDraft } from "../../apps/server/src/types/llm";
 import { ParsedWebhookJob } from "../../apps/server/src/types/meta";
 import { createTestEnv } from "../helpers/env";
@@ -50,7 +50,7 @@ function setup(opts: { llmDraft?: LlmDraft; igFails?: boolean } = {}) {
     env: createTestEnv(),
     logger: silentLogger,
     prisma,
-    rules: new KeywordRulesService(),
+    rules: new StaticRulesService(),
     llm: {
       generateDraft: async () =>
         opts.llmDraft ?? {

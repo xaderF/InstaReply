@@ -9,6 +9,7 @@ import { registerAuth } from "../../apps/server/src/plugins/auth";
 import { registerApiRoutes } from "../../apps/server/src/routes/api";
 import { registerDraftRoutes } from "../../apps/server/src/routes/drafts";
 import { createTestEnv } from "../helpers/env";
+import { StaticRulesService } from "../../apps/server/src/services/rules";
 
 async function buildApp() {
   const env = createTestEnv();
@@ -27,7 +28,7 @@ async function buildApp() {
     ig,
     env,
     logger: app.log,
-    rules: { generateDraft: () => null },
+    rules: new StaticRulesService([]),
     llm: {
       generateDraft: async () => ({
         intent: "unknown",

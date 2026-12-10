@@ -47,7 +47,7 @@ model ReplyDraft {
   /// What was actually sent, when a person edited the draft first.
   finalText     String?
   source        DraftSource
-  /// Set when source = RULE (editable rules, roadmap feature 4).
+  /// The rule that produced it, when source = RULE.
   ruleId        String?
   intent        String
   confidence    Float
@@ -62,8 +62,10 @@ model ReplyDraft {
   updatedAt     DateTime    @updatedAt
   message       Message     @relation(fields: [messageId], references: [id])
   thread        Thread      @relation(fields: [threadId], references: [id])
+  rule          ReplyRule?  @relation(fields: [ruleId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
+  @@index([ruleId])
   @@index([threadId, status])
 }
 
@@ -105,6 +107,72 @@ model ReplyPolicy {
   template             String?
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
+}
+
+/// A keyword rule: when a message matches, this reply is used instead of the AI.
+model ReplyRule {
+  id              String           @id @default(cuid())
+  name            String
+  /// Matched as whole words, case-insensitive, with common suffixes ("cost" matches "costs").
+  keywords        String[]
+  matchMode       RuleMatchMode    @default(ANY)
+  intent          String
+  replyTemplate   String
+  confidence      Float            @default(0.9)
+  /// Lower runs first.
+  priority        Int
+  enabled         Boolean          @default(true)
+  /// Empty = every segment.
+  segments        ContactSegment[]
+  requireApproval Boolean          @default(false)
+  timesMatched    Int              @default(0)
+  lastMatchedAt   DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  drafts          ReplyDraft[]
+
+  @@index([priority])
+}
+
+/// One call to the LLM provider, for cost and latency reporting.
+model LlmCall {
+  id               String   @id @default(cuid())
+  provider         String
+  model            String
+  inputTokens      Int?
+  outputTokens     Int?
+  /// Anthropic prompt caching: input tokens read from / written to the cache.
+  cacheReadTokens  Int?
+  cacheWriteTokens Int?
+  latencyMs        Int
+  ok               Boolean
+  error            String?
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// A fact the AI may use when drafting replies (prices, shipping, hours, policies).
+model KnowledgeEntry {
+  id        String            @id @default(cuid())
+  title     String
+  content   String
+  category  KnowledgeCategory @default(FAQ)
+  enabled   Boolean           @default(true)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@index([category, title])
+}
+
+/// Who the business is and how it talks. One row.
+model BusinessProfile {
+  id          String   @id @default(cuid())
+  name        String   @default("")
+  description String?
+  tone        String?
+  signOff     String?
+  updatedAt   DateTime @updatedAt
 }
 
 model InstagramConnection {
@@ -155,8 +223,23 @@ enum DraftStatus {
 enum HoldReason {
   POLICY_NO_AUTOSEND
   POLICY_NEEDS_APPROVAL
+  RULE_NEEDS_APPROVAL
   LOW_CONFIDENCE
   MODEL_FLAGGED
+}
+
+enum RuleMatchMode {
+  ANY
+  ALL
+}
+
+enum KnowledgeCategory {
+  FAQ
+  PRICING
+  SHIPPING
+  POLICY
+  HOURS
+  OTHER
 }
 
 enum ConnectionStatus {

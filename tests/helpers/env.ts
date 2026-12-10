@@ -21,6 +21,7 @@ export function createTestEnv(overrides: Partial<Env> = {}): Env {
     openaiModel: "gpt-4.1-mini",
     anthropicApiKey: "anthropic_key",
     anthropicModel: "claude-opus-5-5",
+    llmPrices: null,
     ...overrides
   };
 }

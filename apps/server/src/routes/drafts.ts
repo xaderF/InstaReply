@@ -9,6 +9,8 @@ import {
   draftListQuerySchema,
   draftListResponseSchema,
   draftViewSchema,
+  previewBodySchema,
+  previewResponseSchema,
   rejectDraftBodySchema,
   threadMessagesQuerySchema,
   threadMessagesResponseSchema
@@ -21,7 +23,10 @@ import {
   regenerateDraft,
   rejectDraft
 } from "../services/drafts";
+import { generateReply, holdReasonFor } from "../services/drafting";
 import { IgService } from "../services/ig";
+import { KnowledgeSource } from "../services/knowledge";
+import { getDefaultPolicy } from "../services/policy";
 import { LlmService } from "../services/llm";
 import { sendDraft } from "../services/replySender";
 import { RulesService } from "../services/rules";
@@ -33,6 +38,7 @@ type DraftRouteDeps = {
   logger: FastifyBaseLogger;
   rules: RulesService;
   llm: LlmService;
+  knowledge?: KnowledgeSource;
 };
 
 /** The approval inbox: drafts waiting for a person, and the conversation around them. */
@@ -106,6 +112,42 @@ export function registerDraftRoutes(fastify: FastifyInstance, deps: DraftRouteDe
       }
     },
     async (request) => regenerateDraft(deps.prisma, deps, request.params.id)
+  );
+
+  app.post(
+    "/api/drafts/preview",
+    {
+      schema: {
+        tags: ["inbox"],
+        summary: "Draft a reply to a made-up message, without saving or sending anything",
+        description:
+          "Runs the same pipeline as a real message (segment template, keyword rules, then the " +
+          "AI with the business facts) and reports whether it would be sent automatically. " +
+          "Nothing is stored and no rule counters change. AI drafts are real (billed) calls.",
+        body: previewBodySchema,
+        response: { 200: previewResponseSchema }
+      }
+    },
+    async (request) => {
+      const { text, segment } = request.body;
+      // Read the policy without creating it, so a preview never writes.
+      const policy =
+        (await deps.prisma.replyPolicy.findUnique({ where: { segment } })) ??
+        getDefaultPolicy(segment);
+      const generated = await generateReply(deps, policy, {
+        text,
+        segment,
+        loadHistory: async () => []
+      });
+      return {
+        reply: generated.reply,
+        source: generated.source,
+        intent: generated.intent,
+        confidence: generated.confidence,
+        rule: generated.rule ? { id: generated.rule.id, name: generated.rule.name } : null,
+        holdReason: holdReasonFor(policy, generated)
+      };
+    }
   );
 
   app.get(

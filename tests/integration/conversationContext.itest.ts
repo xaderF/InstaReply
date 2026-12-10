@@ -6,6 +6,7 @@ import { buildHistory } from "../../apps/server/src/services/conversationContext
 import { DraftInput } from "../../apps/server/src/types/llm";
 import { createTestEnv } from "../helpers/env";
 import { createTestPrisma, resetDatabase } from "./db";
+import { StaticRulesService } from "../../apps/server/src/services/rules";
 
 const prisma = createTestPrisma();
 
@@ -83,7 +84,7 @@ test("the worker passes the conversation, including the business's own echoes, t
     env: createTestEnv(),
     logger: { info() {}, warn() {}, error() {} } as never,
     prisma,
-    rules: { generateDraft: () => null },
+    rules: new StaticRulesService([]),
     llm: {
       generateDraft: async (input) => {
         inputs.push(input);

@@ -11,7 +11,9 @@ import {
   DraftSource,
   DraftStatus,
   HoldReason,
-  MessageDirection
+  KnowledgeCategory,
+  MessageDirection,
+  RuleMatchMode
 } from "@prisma/client";
 import { z } from "zod";
 
@@ -168,6 +170,8 @@ export const draftViewSchema = z.object({
   /** When Meta's 24-hour reply window for this message closes. */
   expiresAt: isoDate,
   threadId: z.string(),
+  /** The keyword rule that produced the draft, when source = RULE. */
+  rule: z.object({ id: z.string(), name: z.string() }).nullable(),
   customer: z.object({ igId: z.string(), segment: contactSegmentSchema }),
   message: z.object({ id: z.string(), text: z.string(), receivedAt: isoDate })
 });
@@ -215,3 +219,192 @@ export const threadMessagesQuerySchema = z.object({
 });
 
 export const threadMessagesResponseSchema = z.object({ items: z.array(messageViewSchema) });
+
+// ---- shared by the new resources ----
+
+export const idParamsSchema = z.object({ id: z.string().min(1) });
+export const okResponseSchema = z.object({ ok: z.literal(true) });
+
+/** Intents a draft can have; rules pick one of these. */
+export const intentValues = [
+  "general_question",
+  "pricing",
+  "order_support",
+  "shipping",
+  "refund",
+  "unknown"
+] as const;
+export const intentEnumSchema = z.enum(intentValues);
+
+// ---- /api/knowledge and /api/business-profile ----
+
+export const knowledgeCategorySchema = z.enum(KnowledgeCategory);
+
+export const knowledgeEntryViewSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  content: z.string(),
+  category: knowledgeCategorySchema,
+  enabled: z.boolean(),
+  /** False when it's enabled but didn't fit in the prompt budget. */
+  inPrompt: z.boolean(),
+  updatedAt: isoDate
+});
+export type KnowledgeEntryView = z.infer<typeof knowledgeEntryViewSchema>;
+
+export const knowledgeListResponseSchema = z.object({
+  items: z.array(knowledgeEntryViewSchema),
+  budget: z.object({ usedChars: z.number(), budgetChars: z.number(), omitted: z.number() })
+});
+export type KnowledgeListResponse = z.infer<typeof knowledgeListResponseSchema>;
+
+export const knowledgeEntryBodySchema = z.object({
+  title: required("Title").max(120),
+  content: required("Content").max(2000),
+  category: knowledgeCategorySchema.default(KnowledgeCategory.FAQ),
+  enabled: z.boolean().default(true)
+});
+export type KnowledgeEntryBody = z.infer<typeof knowledgeEntryBodySchema>;
+
+export const businessProfileSchema = z.object({
+  name: trimmed().max(120),
+  description: trimmed().max(1000).nullable(),
+  tone: trimmed().max(300).nullable(),
+  signOff: trimmed().max(120).nullable()
+});
+export type BusinessProfileView = z.infer<typeof businessProfileSchema>;
+
+// ---- /api/drafts/preview ----
+
+export const previewBodySchema = z.object({
+  text: required("Message").max(1000),
+  segment: contactSegmentSchema.default(ContactSegment.STRANGER)
+});
+
+export const previewResponseSchema = z.object({
+  reply: z.string(),
+  source: z.enum(DraftSource),
+  intent: z.string(),
+  confidence: z.number(),
+  rule: z.object({ id: z.string(), name: z.string() }).nullable(),
+  /** What would happen: null = sent automatically, else why it would wait in the inbox. */
+  holdReason: z.enum(HoldReason).nullable()
+});
+export type PreviewResponse = z.infer<typeof previewResponseSchema>;
+
+// ---- /api/rules ----
+
+export const ruleViewSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  keywords: z.array(z.string()),
+  matchMode: z.enum(RuleMatchMode),
+  intent: z.string(),
+  replyTemplate: z.string(),
+  confidence: z.number(),
+  priority: z.number(),
+  enabled: z.boolean(),
+  segments: z.array(contactSegmentSchema),
+  requireApproval: z.boolean(),
+  timesMatched: z.number(),
+  lastMatchedAt: isoDate.nullable()
+});
+export type RuleView = z.infer<typeof ruleViewSchema>;
+
+export const ruleListResponseSchema = z.object({ items: z.array(ruleViewSchema) });
+
+export const ruleBodySchema = z.object({
+  name: required("Name").max(80),
+  keywords: z
+    .array(trimmed().min(1).max(60))
+    .min(1, "Add at least one keyword")
+    .max(30)
+    .transform((keywords) => [...new Set(keywords.map((k) => k.toLowerCase()))]),
+  matchMode: z.enum(RuleMatchMode).default(RuleMatchMode.ANY),
+  intent: intentEnumSchema,
+  replyTemplate: replyTextSchema,
+  confidence: z.number().min(0).max(1).default(0.9),
+  enabled: z.boolean().default(true),
+  segments: z.array(contactSegmentSchema).default([]),
+  requireApproval: z.boolean().default(false)
+});
+export type RuleBody = z.infer<typeof ruleBodySchema>;
+
+export const ruleReorderBodySchema = z.object({
+  ids: z.array(z.string().min(1)).min(1)
+});
+
+export const ruleTestBodySchema = z.object({
+  text: required("Message").max(1000),
+  segment: contactSegmentSchema.default(ContactSegment.STRANGER)
+});
+
+export const ruleTestResponseSchema = z.object({ rule: ruleViewSchema.nullable() });
+
+// ---- /api/analytics ----
+
+const localDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+  .refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)), "Not a real date");
+
+export const analyticsQuerySchema = z.object({
+  /** Inclusive local dates in `tz`. Default: the last 30 days. */
+  from: localDate.optional(),
+  to: localDate.optional(),
+  /** IANA time zone used for day boundaries, e.g. America/Toronto. */
+  tz: trimmed().default("UTC")
+});
+export type AnalyticsQuery = z.infer<typeof analyticsQuerySchema>;
+
+const nullableNumber = z.number().nullable();
+
+export const analyticsSummarySchema = z.object({
+  range: z.object({ from: z.string(), to: z.string(), tz: z.string() }),
+  totals: z.object({
+    messages: z.number(),
+    drafts: z.number(),
+    automationRate: nullableNumber,
+    sendErrorRate: nullableNumber
+  }),
+  daily: z.array(
+    z.object({
+      day: z.string(),
+      messages: z.number(),
+      autoSent: z.number(),
+      manualSent: z.number()
+    })
+  ),
+  outcomes: z.object({
+    autoSent: z.number(),
+    approved: z.number(),
+    edited: z.number(),
+    rejected: z.number(),
+    expired: z.number(),
+    failed: z.number(),
+    pending: z.number()
+  }),
+  sources: z.array(z.object({ source: z.enum(DraftSource), count: z.number() })),
+  intents: z.array(z.object({ intent: z.string(), count: z.number() })),
+  /** Seconds from the customer's message to the reply going out. */
+  timeToReply: z.object({
+    auto: z.object({ p50: nullableNumber, p90: nullableNumber, count: z.number() }),
+    manual: z.object({ p50: nullableNumber, p90: nullableNumber, count: z.number() })
+  }),
+  llm: z.object({
+    calls: z.number(),
+    failed: z.number(),
+    inputTokens: z.number(),
+    outputTokens: z.number(),
+    cacheReadTokens: z.number(),
+    cacheWriteTokens: z.number(),
+    p50LatencyMs: nullableNumber,
+    /** Null when no prices are configured (LLM_PRICE_* env vars). */
+    estimatedCostUsd: nullableNumber
+  }),
+  topRules: z.array(z.object({ id: z.string(), name: z.string(), matches: z.number() })),
+  recentFailures: z.array(
+    z.object({ at: z.string(), customer: z.string(), error: z.string().nullable() })
+  )
+});
+export type AnalyticsSummary = z.infer<typeof analyticsSummarySchema>;
