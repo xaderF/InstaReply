@@ -24,6 +24,8 @@ Why this order: the inbox (1) turns stored drafts into something you can act on,
 
 ## 0. Foundations
 
+**Done (December 2026):** 0a–0d, plus the backend half of feature 1 (worker drafts and the inbox endpoints). See [`milestone-1-plan.md`](milestone-1-plan.md).
+
 These small changes make every feature after them easier.
 
 ### 0a. A `ReplyDraft` model

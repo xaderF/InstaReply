@@ -5,7 +5,14 @@
  * Response schemas also act as an allowlist: fields not listed here are dropped before the
  * response is sent.
  */
-import { ConnectionStatus, ContactSegment } from "@prisma/client";
+import {
+  ConnectionStatus,
+  ContactSegment,
+  DraftSource,
+  DraftStatus,
+  HoldReason,
+  MessageDirection
+} from "@prisma/client";
 import { z } from "zod";
 
 const trimmed = () => z.string().trim();
@@ -140,3 +147,70 @@ export const sendResponseSchema = z.object({
   draftId: z.string(),
   outboundMessageId: z.string()
 });
+
+// ---- /api/drafts and /api/threads ----
+
+export const draftStatusSchema = z.enum(DraftStatus);
+
+export const draftViewSchema = z.object({
+  id: z.string(),
+  status: draftStatusSchema,
+  text: z.string(),
+  finalText: z.string().nullable(),
+  source: z.enum(DraftSource),
+  intent: z.string(),
+  confidence: z.number(),
+  holdReason: z.enum(HoldReason).nullable(),
+  rejectReason: z.string().nullable(),
+  createdAt: isoDate,
+  decidedAt: isoDate.nullable(),
+  /** When Meta's 24-hour reply window for this message closes. */
+  expiresAt: isoDate,
+  threadId: z.string(),
+  customer: z.object({ igId: z.string(), segment: contactSegmentSchema }),
+  message: z.object({ id: z.string(), text: z.string(), receivedAt: isoDate })
+});
+export type DraftView = z.infer<typeof draftViewSchema>;
+
+export const draftListQuerySchema = z.object({
+  /** Omit for every status. */
+  status: draftStatusSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  cursor: z.string().min(1).optional()
+});
+export type DraftListQuery = z.infer<typeof draftListQuerySchema>;
+
+export const draftListResponseSchema = z.object({
+  items: z.array(draftViewSchema),
+  /** Pass as `cursor` to get the next page; null on the last page. */
+  nextCursor: z.string().nullable()
+});
+export type DraftListResponse = z.infer<typeof draftListResponseSchema>;
+
+export const draftCountsSchema = z.object({ pending: z.number(), failed: z.number() });
+export type DraftCounts = z.infer<typeof draftCountsSchema>;
+
+export const draftIdParamsSchema = z.object({ id: z.string().min(1) });
+
+/** For POSTs whose body is optional: Fastify passes `null` when the request has no body. */
+const optionalBody = <T extends z.ZodRawShape>(shape: T) =>
+  z.preprocess((body) => body ?? {}, z.object(shape));
+
+export const approveDraftBodySchema = optionalBody({ text: replyTextSchema.optional() });
+
+export const rejectDraftBodySchema = optionalBody({ reason: trimmed().max(500).optional() });
+
+export const messageViewSchema = z.object({
+  id: z.string(),
+  direction: z.enum(MessageDirection),
+  senderIgId: z.string(),
+  text: z.string(),
+  receivedAt: isoDate
+});
+export type MessageView = z.infer<typeof messageViewSchema>;
+
+export const threadMessagesQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50)
+});
+
+export const threadMessagesResponseSchema = z.object({ items: z.array(messageViewSchema) });

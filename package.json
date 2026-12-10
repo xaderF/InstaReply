@@ -13,6 +13,7 @@
     "test": "tsx --test tests/**/*.test.ts",
     "test:coverage": "tsx --test --experimental-test-coverage --test-coverage-exclude='tests/**' --test-coverage-exclude='node_modules/**' 'tests/**/*.test.ts'",
     "test:integration": "tsx --test --test-concurrency=1 'tests/integration/**/*.itest.ts'",
+    "test:coverage:all": "tsx --test --test-concurrency=1 --experimental-test-coverage --test-coverage-exclude='tests/**' --test-coverage-exclude='node_modules/**' --test-coverage-exclude='scripts/**' 'tests/**/*.test.ts' 'tests/integration/**/*.itest.ts'",
     "typecheck": "tsc -p tsconfig.check.json",
     "lint": "eslint .",
     "format": "prettier --write .",

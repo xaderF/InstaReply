@@ -2,6 +2,12 @@
 
 This turns the first part of [`roadmap.md`](roadmap.md) (section 0, the frontend note, and feature 1) into steps you can build and merge one at a time. Each step leaves the app working and tested.
 
+**Status (December 9, 2026):** steps 1–5 are done. Two small differences from the plan below:
+- **Testing:** the worker and sender are tested against real Postgres (`tests/integration/`) instead of mocks.
+- **Dependencies:** `openai` was upgraded from v4 to v7, because v4 doesn't support Zod 4.
+
+Steps 6–8 (frontend) are next.
+
 **End result:** every reply the system drafts lands in an inbox where you can send it, edit and send it, regenerate it, or reject it. The console is a Vite + React + TypeScript app that shares its API types with the server.
 
 ## Order and dependencies

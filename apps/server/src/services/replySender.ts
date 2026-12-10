@@ -54,11 +54,7 @@ export async function sendDraft(
     data: { status: DraftStatus.SENDING }
   });
 
-  if (claimed.count === 0) {
-    const existing = await deps.prisma.replyDraft.findUnique({ where: { id: draftId } });
-    if (!existing) throw new NotFoundError("Draft not found");
-    throw new ConflictError(`Draft was already handled (${existing.status.toLowerCase()})`);
-  }
+  if (claimed.count === 0) await throwDraftUnavailable(deps.prisma, draftId);
 
   const draft = await deps.prisma.replyDraft.findUniqueOrThrow({
     where: { id: draftId },
@@ -134,6 +130,13 @@ export async function sendDraft(
   ]);
 
   return { draft: updated, outboundMessageId: outbound.id };
+}
+
+/** Call after a conditional update matched nothing: explains whether the draft is missing or decided. */
+export async function throwDraftUnavailable(prisma: PrismaClient, draftId: string): Promise<never> {
+  const existing = await prisma.replyDraft.findUnique({ where: { id: draftId } });
+  if (!existing) throw new NotFoundError("Draft not found");
+  throw new ConflictError(`Draft was already handled (${existing.status.toLowerCase()})`);
 }
 
 /**

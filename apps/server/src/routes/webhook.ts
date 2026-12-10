@@ -1,4 +1,10 @@
-import { ContactSegment, DraftStatus, MessageDirection, Prisma, PrismaClient } from "@prisma/client";
+import {
+  ContactSegment,
+  DraftStatus,
+  MessageDirection,
+  Prisma,
+  PrismaClient
+} from "@prisma/client";
 import { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { Env } from "../config/env";
 import { errorBody } from "../http/errorHandler";

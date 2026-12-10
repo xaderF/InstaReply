@@ -9,6 +9,7 @@ import { registerSecurityHeaders } from "./plugins/securityHeaders";
 import { InMemoryQueue } from "./queue/inMemoryQueue";
 import { registerApiRoutes } from "./routes/api";
 import { registerConsoleRoutes } from "./routes/console";
+import { registerDraftRoutes } from "./routes/drafts";
 import { registerOauthRoutes } from "./routes/oauth";
 import { createWebhookWorker, registerWebhookRoutes } from "./routes/webhook";
 import { encryptLegacyTokens, getConnectedCredentials } from "./services/connection";
@@ -96,6 +97,7 @@ async function bootstrap(): Promise<void> {
   registerWebhookRoutes(app, { env, logger: app.log, queue });
   registerConsoleRoutes(app, { cacheAssets: env.isProduction });
   registerApiRoutes(app, { prisma, ig, env, logger: app.log });
+  registerDraftRoutes(app, { prisma, ig, env, logger: app.log, rules, llm });
   registerOauthRoutes(app, { prisma, env, logger: app.log });
 
   app.addHook("onClose", async () => {

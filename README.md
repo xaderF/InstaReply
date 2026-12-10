@@ -30,8 +30,9 @@ This is intentionally an MVP, not a production-ready SaaS.
 
 ## Verified Status (December 2, 2026)
 
-- `npm run test` -> 64/64 passing
-- `npm run test:coverage` -> 94% of lines, 85% of branches, 96% of functions
+- `npm run test` -> 64/64 unit tests passing (no database needed)
+- `npm run test:integration` -> 27/27 passing against a real Postgres, including two simultaneous sends of one draft (exactly one goes out)
+- `npm run test:coverage:all` (both suites) -> 96% of lines, 88% of branches, 93% of functions
 - `npm run typecheck` (source, tests and scripts), `npm run lint`, `npm run format:check` and `npm run build` -> pass
 - `npm run perf:webhook` -> passes (quick benchmark)
 - `npx prisma migrate deploy` on a fresh Postgres 16 database -> applies `0_init` and `1_add_indexes`
@@ -140,6 +141,10 @@ npm run test:coverage
 npm run typecheck
 npm run lint
 npm run format:check
+
+# integration tests (Docker): start the throwaway test database once, then run
+npm run db:test:up
+npm run test:integration
 npm run build
 npm run perf:webhook
 ```
@@ -197,7 +202,10 @@ The `Dockerfile` builds a production image (multi-stage, runs as a non-root user
 - `npm run build` - compile TypeScript into `dist/`
 - `npm run start` - run compiled server
 - `npm run test` - run Node test suite via `tsx`
-- `npm run test:coverage` - run the tests with a coverage report
+- `npm run test:coverage` - run the unit tests with a coverage report
+- `npm run test:integration` - run integration tests against the test database (`TEST_DATABASE_URL`, default `localhost:55433`; refuses non-local hosts)
+- `npm run test:coverage:all` - coverage for unit + integration tests
+- `npm run db:test:up` / `npm run db:test:down` - start/stop the in-memory test Postgres
 - `npm run typecheck` - type-check source, tests and scripts
 - `npm run lint` - ESLint
 - `npm run format` / `npm run format:check` - Prettier
@@ -229,7 +237,18 @@ Requires a session (pages redirect to `/login`, `/api/*` returns `401`):
 - `POST /api/app/connection/disconnect`
 - `POST /api/app/contact-segment`
 - `POST /api/app/policy`
-- `POST /api/app/send`
+- `POST /api/app/send` - manual reply to a message (goes through the same sender as the inbox)
+
+Approval inbox:
+
+- `GET /api/drafts?status=PENDING&limit=25&cursor=…` - drafts, newest first, cursor-paginated
+- `GET /api/drafts/counts` - `{ pending, failed }`
+- `POST /api/drafts/:id/approve` - body `{ text? }`; sends the draft (or the edited text). 409 if already handled, 422 after Meta's 24-hour window
+- `POST /api/drafts/:id/reject` - body `{ reason? }`
+- `POST /api/drafts/:id/regenerate` - re-draft with the template/rules/LLM chain
+- `GET /api/threads/:id/messages?limit=50` - conversation history, oldest first
+
+Every error response has the shape `{ "error": { "code", "message", "details?" } }`.
 - `GET /oauth/meta/start`
 - `GET /oauth/meta/callback`
 
@@ -241,14 +260,19 @@ apps/server/src/
   db/prisma.ts
   plugins/auth.ts             login, sessions, route guard
   plugins/securityHeaders.ts  nosniff, anti-framing, referrer policy, HSTS in production
+  http/                       Zod schemas (shared with the frontend), typed errors, error handler
   queue/inMemoryQueue.ts
   routes/
     webhook.ts                Meta webhook verify + ingest, background worker
     api.ts                    JSON API for the console
     console.ts                serves the React console
     oauth.ts                  Meta OAuth (with state)
+    drafts.ts                 approval inbox endpoints
   services/
     connection.ts             IG connection + token encryption/decryption
+    replySender.ts            the only code that sends replies (atomic claim, 24h window)
+    drafting.ts               template → rule → LLM choice, hold reasons
+    drafts.ts                 inbox queries, pagination, reject/regenerate
     consoleState.ts           builds the console's state payload
     metaGraph.ts              Graph API version (one place to bump) + request timeout
     metaOauth.ts              Meta OAuth/Graph helpers
@@ -261,8 +285,8 @@ prisma/schema.prisma
 prisma/migrations/
 scripts/seed.ts               demo data
 scripts/perf/webhookBench.ts
-Dockerfile, docker-compose.yml
-tests/
+Dockerfile, docker-compose.yml, docker-compose.test.yml
+tests/                        unit tests (*.test.ts); tests/integration/ uses real Postgres (*.itest.ts)
 docs/roadmap.md               feature plan
 ```
 
