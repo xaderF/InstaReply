@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=22"
   },
+  "workspaces": [
+    "apps/web"
+  ],
   "scripts": {
     "dev": "tsx watch apps/server/src/index.ts",
     "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
@@ -33,6 +36,7 @@
     "@anthropic-ai/sdk": "^1.16.0",
     "@fastify/cookie": "^11.1.5",
     "@fastify/formbody": "^8.0.2",
+    "@fastify/static": "^11.0.0",
     "@fastify/swagger": "^9.9.6",
     "@fastify/swagger-ui": "^6.1.5",
     "@prisma/client": "^6.4.1",

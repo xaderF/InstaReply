@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["vite/client"],
+    /*
+     * API types come straight from the server's Zod schemas. Only `import type` from
+     * @server/* is allowed: there is deliberately no Vite alias for it, so a value import
+     * fails the build instead of shipping server code to the browser.
+     */
+    "paths": {
+      "@server/*": ["../server/src/*"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}
