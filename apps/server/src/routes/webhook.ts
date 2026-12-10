@@ -1,15 +1,16 @@
-import { ContactSegment, MessageDirection, Prisma, PrismaClient } from "@prisma/client";
+import { ContactSegment, DraftStatus, MessageDirection, Prisma, PrismaClient } from "@prisma/client";
 import { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { Env } from "../config/env";
 import { errorBody } from "../http/errorHandler";
 import { InMemoryQueue } from "../queue/inMemoryQueue";
 import { IgService } from "../services/ig";
 import { LlmService } from "../services/llm";
+import { generateReply, holdReasonFor } from "../services/drafting";
 import { ensurePolicy } from "../services/policy";
+import { SENDABLE_STATUSES, sendDraft } from "../services/replySender";
 import { RulesService } from "../services/rules";
 import { ParsedWebhookJob, MetaMessagingEvent, MetaWebhookPayload } from "../types/meta";
 import { safeEqual } from "../utils/crypto";
-import { toErrorMessage } from "../utils/errors";
 import { verifySignature } from "../utils/verifySignature";
 
 type WebhookRouteDeps = {
@@ -144,82 +145,50 @@ export function createWebhookWorker(deps: WorkerDeps) {
     });
 
     const policy = await ensurePolicy(deps.prisma, contact.segment);
+    const generated = await generateReply(deps, policy, job.text);
+    const holdReason = holdReasonFor(policy, generated);
 
-    const draft = policy.template?.trim()
-      ? {
-          intent: "general_question" as const,
-          confidence: 0.99,
-          reply: policy.template.trim(),
-          needs_human_approval: false
-        }
-      : (deps.rules.generateDraft(job.text) ?? (await deps.llm.generateDraft(job.text)));
-
+    // Legacy columns, still read by the console's state endpoint until the inbox replaces it.
     await deps.prisma.message.update({
       where: { id: inbound.id },
       data: {
-        intent: draft.intent,
-        confidence: draft.confidence,
-        suggestedReply: draft.reply,
-        needsHumanApproval: draft.needs_human_approval
+        intent: generated.intent,
+        confidence: generated.confidence,
+        suggestedReply: generated.reply,
+        needsHumanApproval: generated.needs_human_approval
       }
     });
 
-    if (!policy.autoSend) {
-      await createSkipLog(
-        deps.prisma,
-        inbound.id,
-        `Policy: auto-send disabled for segment ${contact.segment}`
-      );
-      return;
-    }
+    // A newer customer message makes older unsent drafts in the thread out of date. This also
+    // means a pending draft is always for the newest message, so its 24-hour window is simple.
+    await deps.prisma.replyDraft.updateMany({
+      where: { threadId: thread.id, status: { in: SENDABLE_STATUSES } },
+      data: { status: DraftStatus.SUPERSEDED, decidedAt: new Date() }
+    });
 
-    if (policy.requireHumanApproval) {
-      await createSkipLog(
-        deps.prisma,
-        inbound.id,
-        `Policy: human approval required for segment ${contact.segment}`
-      );
-      return;
-    }
+    const draft = await deps.prisma.replyDraft.create({
+      data: {
+        messageId: inbound.id,
+        threadId: thread.id,
+        text: generated.reply,
+        source: generated.source,
+        intent: generated.intent,
+        confidence: generated.confidence,
+        status: DraftStatus.PENDING,
+        holdReason
+      }
+    });
 
-    if (draft.confidence < 0.6 || draft.needs_human_approval) {
-      await createSkipLog(
-        deps.prisma,
-        inbound.id,
-        "Guardrail: low confidence or human approval required"
-      );
+    if (holdReason) {
+      deps.logger.info({ draftId: draft.id, holdReason }, "Draft held for approval");
       return;
     }
 
     try {
-      const send = await deps.ig.sendMessage(job.senderId, draft.reply);
-
-      const outbound = await deps.prisma.message.create({
-        data: {
-          igMessageId: send.messageId,
-          threadId: thread.id,
-          senderIgId: deps.env.metaIgBusinessAccountId,
-          direction: MessageDirection.OUT,
-          text: draft.reply,
-          receivedAt: new Date()
-        }
-      });
-
-      await deps.prisma.deliveryLog.create({
-        data: {
-          messageId: outbound.id,
-          status: "SENT",
-          latencyMs: send.latencyMs
-        }
-      });
+      await sendDraft(deps, draft.id, { mode: "auto" });
     } catch (error) {
-      await deps.prisma.deliveryLog.create({
-        data: {
-          messageId: inbound.id,
-          status: "ERROR",
-          error: toErrorMessage(error)
-        }
-      });
+      // sendDraft already marked the draft FAILED and logged the attempt; it shows in the inbox.
+      deps.logger.error({ error, draftId: draft.id }, "Auto-send failed");
     }
   };
 }

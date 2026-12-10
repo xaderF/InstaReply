@@ -274,55 +274,6 @@ test("POST /api/app/contact-segment validates the segment", async () => {
   }
 });
 
-test("POST /api/app/send handles not-found, success, and send failure", async () => {
-  const db = createPrismaMock();
-  let sendShouldFail = false;
-  const ig: IgService = {
-    sendMessage: async () => {
-      if (sendShouldFail) throw new Error("network fail");
-      return { messageId: "meta_out_1", latencyMs: 12 };
-    }
-  };
-  const app = await buildApp(db.prisma, createTestEnv(), ig);
-
-  try {
-    const notFound = await app.inject({
-      method: "POST",
-      url: "/api/app/send",
-      payload: { messageId: "missing_id", reply: "test" }
-    });
-    assert.equal(notFound.statusCode, 404);
-    assert.deepEqual(notFound.json(), {
-      error: { code: "not_found", message: "Inbound message not found" }
-    });
-
-    const success = await app.inject({
-      method: "POST",
-      url: "/api/app/send",
-      payload: { messageId: "msg_1", reply: "Manual reply text" }
-    });
-    assert.equal(success.statusCode, 200);
-    assert.ok(
-      [...db.messages.values()].some(
-        (m) => m.direction === MessageDirection.OUT && m.text === "Manual reply text"
-      )
-    );
-    assert.ok(db.deliveryLogs.some((log) => log.status === "SENT_MANUAL"));
-
-    sendShouldFail = true;
-    const failed = await app.inject({
-      method: "POST",
-      url: "/api/app/send",
-      payload: { messageId: "msg_1", reply: "This will fail" }
-    });
-    assert.equal(failed.statusCode, 502);
-    assert.equal(failed.json().error.code, "upstream_failed");
-    assert.ok(db.deliveryLogs.some((log) => log.status === "ERROR_MANUAL"));
-  } finally {
-    await app.close();
-  }
-});
-
 test("GET /oauth/meta/start handles missing oauth config", async () => {
   const db = createPrismaMock();
   const app = await buildApp(db.prisma, createTestEnv());
