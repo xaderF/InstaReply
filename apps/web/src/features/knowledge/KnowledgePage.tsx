@@ -43,7 +43,13 @@ export function KnowledgePage() {
 
   const toggle = (entry: KnowledgeEntryView, enabled: boolean) =>
     save.mutate(
-      { id: entry.id, title: entry.title, content: entry.content, category: entry.category, enabled },
+      {
+        id: entry.id,
+        title: entry.title,
+        content: entry.content,
+        category: entry.category,
+        enabled
+      },
       { onError: toast.error }
     );
 
@@ -107,7 +113,11 @@ export function KnowledgePage() {
                     <Card key={group.category} title={KNOWLEDGE_CATEGORY_LABEL[group.category]}>
                       <ul className={styles.entries}>
                         {group.items.map((entry) => (
-                          <li key={entry.id} className={styles.entry} data-off={!entry.enabled || undefined}>
+                          <li
+                            key={entry.id}
+                            className={styles.entry}
+                            data-off={!entry.enabled || undefined}
+                          >
                             <div className={styles.entryText}>
                               <div className={styles.entryTitle}>
                                 {entry.title}
@@ -172,8 +182,8 @@ function BudgetCard({
       <Meter value={usedChars} max={budgetChars} label="Prompt budget used" />
       {omitted > 0 && (
         <p className={styles.budgetWarning}>
-          {omitted} enabled {omitted === 1 ? "fact doesn't" : "facts don't"} fit and won't be
-          used. Shorten or turn off others to make room.
+          {omitted} enabled {omitted === 1 ? "fact doesn't" : "facts don't"} fit and won't be used.
+          Shorten or turn off others to make room.
         </p>
       )}
     </div>

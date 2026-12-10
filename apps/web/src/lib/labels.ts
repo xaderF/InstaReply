@@ -67,6 +67,14 @@ export const RULE_INTENTS = [
   "general_question",
   "unknown"
 ] as const;
+export type RuleIntent = (typeof RULE_INTENTS)[number];
+
+/** Rules store their topic as text; anything unrecognised is treated as a general question. */
+export function asRuleIntent(value: string | undefined): RuleIntent {
+  return (RULE_INTENTS as readonly string[]).includes(value ?? "")
+    ? (value as RuleIntent)
+    : "general_question";
+}
 
 export const KNOWLEDGE_CATEGORIES = [
   "PRICING",

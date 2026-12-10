@@ -108,7 +108,7 @@ export function DraftCard({ draft, now }: { draft: DraftView; now: number }) {
             {actionable ? "Reply" : "Reply sent"}
           </label>
           <div className={styles.chips}>
-            <Badge>{SOURCE_LABEL[draft.source]}</Badge>
+            <Badge>{draft.rule ? `Rule: ${draft.rule.name}` : SOURCE_LABEL[draft.source]}</Badge>
             <Badge>{intentLabel(draft.intent)}</Badge>
             <Badge title="How sure the system was about this draft">
               {formatPercent(draft.confidence)} sure

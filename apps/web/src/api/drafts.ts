@@ -10,13 +10,7 @@ import {
 import { api, isConflict, post } from "./client";
 import { queryKeys } from "./keys";
 import { usePollInterval } from "./live";
-import type {
-  DraftCounts,
-  DraftListResponse,
-  DraftStatus,
-  DraftView,
-  MessageView
-} from "./types";
+import type { DraftCounts, DraftListResponse, DraftStatus, DraftView, MessageView } from "./types";
 
 /** While live updates are unavailable, the inbox polls this often. */
 export const INBOX_POLL_MS = 15_000;

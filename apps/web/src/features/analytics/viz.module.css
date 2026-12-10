@@ -1,0 +1,32 @@
+/*
+ * Chart colors, as roles. Values from the dataviz reference palette (validated against this
+ * app's surfaces: light #ffffff, dark #17171d). The dark steps are selected, not flipped.
+ */
+.viz {
+  --viz-1: #257de0; /* sent automatically */
+  --viz-2: #f47230; /* sent by you */
+  --viz-rest: #c2c2c2; /* everything else: de-emphasis gray */
+  --viz-grid: #e7e7e7;
+  --viz-axis: #c2c2c2;
+  --viz-track: #e8f1fc;
+}
+
+:global(:root[data-theme="dark"]) .viz {
+  --viz-1: #338ced;
+  --viz-2: #e76624;
+  --viz-rest: #474747;
+  --viz-grid: #2a2a34;
+  --viz-axis: #474747;
+  --viz-track: #1c2a3d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .viz {
+    --viz-1: #338ced;
+    --viz-2: #e76624;
+    --viz-rest: #474747;
+    --viz-grid: #2a2a34;
+    --viz-axis: #474747;
+    --viz-track: #1c2a3d;
+  }
+}

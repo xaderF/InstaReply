@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countdown, formatPercent, timeAgo } from "./format";
+import { addDays, countdown, formatDuration, formatPercent, timeAgo } from "./format";
 
 const NOW = Date.parse("2026-12-09T12:00:00Z");
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -44,4 +44,20 @@ describe("countdown", () => {
 
 it("formatPercent rounds", () => {
   expect(formatPercent(0.826)).toBe("83%");
+});
+
+describe("formatDuration", () => {
+  it("picks a readable unit", () => {
+    expect(formatDuration(null)).toBe("—");
+    expect(formatDuration(4.4)).toBe("4s");
+    expect(formatDuration(720)).toBe("12m");
+    expect(formatDuration(3600)).toBe("1h");
+    expect(formatDuration(4800)).toBe("1h 20m");
+    expect(formatDuration(2 * 86_400 + 3 * 3600)).toBe("2d 3h");
+  });
+});
+
+it("addDays crosses month and year ends", () => {
+  expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+  expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
 });

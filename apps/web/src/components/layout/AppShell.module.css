@@ -166,3 +166,29 @@
     padding: var(--space-5) var(--space-4) var(--space-6);
   }
 }
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.liveDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.live[data-status="live"] .liveDot {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+
+.live[data-status="reconnecting"] .liveDot,
+.live[data-status="connecting"] .liveDot {
+  background: var(--warning);
+}

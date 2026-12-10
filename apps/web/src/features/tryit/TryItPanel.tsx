@@ -127,7 +127,13 @@ export function TryItPanel({
   );
 }
 
-function PreviewResult({ preview, segment }: { preview: PreviewResponse; segment: ContactSegment }) {
+function PreviewResult({
+  preview,
+  segment
+}: {
+  preview: PreviewResponse;
+  segment: ContactSegment;
+}) {
   const hold = holdReasonText({
     holdReason: preview.holdReason,
     confidence: preview.confidence,
