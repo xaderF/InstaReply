@@ -1,4 +1,11 @@
-import type { ContactSegment, DraftSource, DraftStatus, DraftView, HoldReason } from "../api/types";
+import type {
+  ContactSegment,
+  DraftSource,
+  DraftStatus,
+  DraftView,
+  HoldReason,
+  KnowledgeCategory
+} from "../api/types";
 import { formatPercent } from "./format";
 
 /** Plain-English wording for API enums, in one place so it's easy to reword. */
@@ -51,13 +58,43 @@ export const INTENT_LABEL: Record<string, string> = {
   unknown: "Unclear"
 };
 
+/** Intents a keyword rule can assign, in the order the rule editor lists them. */
+export const RULE_INTENTS = [
+  "pricing",
+  "shipping",
+  "order_support",
+  "refund",
+  "general_question",
+  "unknown"
+] as const;
+
+export const KNOWLEDGE_CATEGORIES = [
+  "PRICING",
+  "SHIPPING",
+  "POLICY",
+  "HOURS",
+  "FAQ",
+  "OTHER"
+] as const satisfies readonly KnowledgeCategory[];
+
+export const KNOWLEDGE_CATEGORY_LABEL: Record<KnowledgeCategory, string> = {
+  PRICING: "Pricing",
+  SHIPPING: "Shipping & delivery",
+  POLICY: "Policies",
+  HOURS: "Hours",
+  FAQ: "FAQ",
+  OTHER: "Other"
+};
+
 export function intentLabel(intent: string): string {
   return INTENT_LABEL[intent] ?? intent;
 }
 
 /** Why a draft is waiting for a person, in the words shown on its card. */
 export function holdReasonText(
-  draft: Pick<DraftView, "holdReason" | "confidence" | "customer">
+  draft: Pick<DraftView, "holdReason" | "confidence" | "customer"> & {
+    rule?: DraftView["rule"];
+  }
 ): string | null {
   const reason: HoldReason | null = draft.holdReason;
   if (!reason) return null;
@@ -67,6 +104,10 @@ export function holdReasonText(
       return `Auto-send is off for ${segment} contacts`;
     case "POLICY_NEEDS_APPROVAL":
       return `${segment} contacts need your approval`;
+    case "RULE_NEEDS_APPROVAL":
+      return draft.rule
+        ? `The “${draft.rule.name}” rule always asks you first`
+        : "Its keyword rule always asks you first";
     case "LOW_CONFIDENCE":
       return `Low confidence (${formatPercent(draft.confidence)})`;
     case "MODEL_FLAGGED":

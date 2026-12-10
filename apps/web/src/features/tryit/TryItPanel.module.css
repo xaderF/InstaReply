@@ -1,0 +1,54 @@
+.form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.note {
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.result {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.bubble {
+  justify-self: end;
+  max-width: 95%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius) var(--radius) 4px var(--radius);
+  background: var(--bubble-out);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.hold,
+.auto {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.hold {
+  color: var(--warning);
+}
+
+.auto {
+  color: var(--success);
+}

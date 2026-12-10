@@ -30,7 +30,7 @@ export function loginUrl(): string {
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
 };
@@ -65,3 +65,5 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 }
 
 export const post = <T>(path: string, body: unknown = {}) => api<T>(path, { method: "POST", body });
+export const put = <T>(path: string, body: unknown) => api<T>(path, { method: "PUT", body });
+export const del = <T>(path: string) => api<T>(path, { method: "DELETE" });

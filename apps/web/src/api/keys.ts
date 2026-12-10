@@ -6,5 +6,11 @@ export const queryKeys = {
   draftsRoot: ["drafts"] as const,
   drafts: (status: DraftStatus | undefined) => ["drafts", status ?? "ALL"] as const,
   draftCounts: ["draft-counts"] as const,
-  thread: (threadId: string) => ["thread", threadId] as const
+  threadsRoot: ["thread"] as const,
+  thread: (threadId: string) => ["thread", threadId] as const,
+  knowledge: ["knowledge"] as const,
+  businessProfile: ["business-profile"] as const,
+  rules: ["rules"] as const,
+  analyticsRoot: ["analytics"] as const,
+  analytics: (from: string, to: string, tz: string) => ["analytics", from, to, tz] as const
 };

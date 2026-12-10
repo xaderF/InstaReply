@@ -12,12 +12,21 @@ export type {
   ErrorResponse,
   MessageView,
   PolicyView,
-  SendResponse
+  AnalyticsSummary,
+  BusinessProfileView,
+  KnowledgeEntryBody,
+  KnowledgeEntryView,
+  KnowledgeListResponse,
+  PreviewResponse,
+  RuleBody,
+  RuleView
 } from "@server/http/schemas";
 
-import type { ContactView, DraftView } from "@server/http/schemas";
+import type { ContactView, DraftView, KnowledgeEntryView, RuleView } from "@server/http/schemas";
 
 export type ContactSegment = ContactView["segment"];
 export type DraftStatus = DraftView["status"];
 export type DraftSource = DraftView["source"];
 export type HoldReason = NonNullable<DraftView["holdReason"]>;
+export type KnowledgeCategory = KnowledgeEntryView["category"];
+export type RuleMatchMode = RuleView["matchMode"];

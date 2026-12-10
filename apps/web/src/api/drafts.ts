@@ -9,22 +9,23 @@ import {
 } from "@tanstack/react-query";
 import { api, isConflict, post } from "./client";
 import { queryKeys } from "./keys";
+import { usePollInterval } from "./live";
 import type {
   DraftCounts,
   DraftListResponse,
   DraftStatus,
   DraftView,
-  MessageView,
-  SendResponse
+  MessageView
 } from "./types";
 
-/** Until live updates (roadmap feature 5), the inbox polls. */
+/** While live updates are unavailable, the inbox polls this often. */
 export const INBOX_POLL_MS = 15_000;
 export const PAGE_SIZE = 20;
 
 type DraftPages = InfiniteData<DraftListResponse, string | null>;
 
 export function useDrafts(status: DraftStatus | undefined) {
+  const refetchInterval = usePollInterval(INBOX_POLL_MS);
   return useInfiniteQuery({
     queryKey: queryKeys.drafts(status),
     queryFn: ({ pageParam, signal }) => {
@@ -35,15 +36,16 @@ export function useDrafts(status: DraftStatus | undefined) {
     },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
-    refetchInterval: INBOX_POLL_MS
+    refetchInterval
   });
 }
 
 export function useDraftCounts() {
+  const refetchInterval = usePollInterval(INBOX_POLL_MS);
   return useQuery({
     queryKey: queryKeys.draftCounts,
     queryFn: ({ signal }) => api<DraftCounts>("/api/drafts/counts", { signal }),
-    refetchInterval: INBOX_POLL_MS
+    refetchInterval
   });
 }
 
@@ -140,7 +142,7 @@ function useOptimisticDraftAction<TInput extends { draft: DraftView }>(
 
 export function useApproveDraft() {
   return useOptimisticDraftAction(({ draft, text }: { draft: DraftView; text?: string }) =>
-    post<SendResponse>(`/api/drafts/${draft.id}/approve`, text === undefined ? {} : { text })
+    post<DraftView>(`/api/drafts/${draft.id}/approve`, text === undefined ? {} : { text })
   );
 }
 

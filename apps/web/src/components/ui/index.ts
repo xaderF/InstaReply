@@ -8,3 +8,5 @@ export { PageHeader } from "./PageHeader";
 export { SegmentedControl, type SegmentOption } from "./SegmentedControl";
 export { Spinner } from "./Spinner";
 export { Switch } from "./Switch";
+export { ChipInput } from "./ChipInput";
+export { Meter } from "./Meter";
