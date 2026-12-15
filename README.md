@@ -80,9 +80,9 @@ flowchart LR
 
 ## Verified status (December 14, 2026)
 
-- `npm run test` -> 103/103 server unit tests
-- `npm run test:web` -> 66/66 console tests (Vitest + Testing Library)
-- `npm run test:integration` -> 78/78 against a real Postgres: simultaneous sends of one draft (exactly one goes out), live events over a real HTTP stream, analytics with exact numbers and time-zone edge cases, conversation paging and search, the demo simulator through the full pipeline
+- `npm run test` -> 111/111 server unit tests
+- `npm run test:web` -> 71/71 console tests (Vitest + Testing Library)
+- `npm run test:integration` -> 100/100 against a real Postgres: simultaneous sends of one draft (exactly one goes out), the same message processed twice at once or after a crash (one reply), two queue workers sharing the job table (every job runs once), retries and dead-lettering, token renewal, the retrieval eval, live events over a real HTTP stream, analytics with exact numbers and time-zone edge cases, conversation paging and search, the demo simulator through the full pipeline
 - `npm run test:e2e` -> 10/10 Playwright tests against the built app in demo mode (desktop and phone): simulated DMs auto-sent and held, editing and sending from a conversation, keyboard shortcuts, demo lockdown, no sideways scrolling or console errors on any page
 - `npm run typecheck`, `npm run lint`, `npm run format:check` and `npm run build` -> pass
 - CI runs all of the above on every push and pull request
