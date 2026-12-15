@@ -1,3 +1,4 @@
+import type { ConnectionView } from "../../api/types";
 import { type FormEvent, useState } from "react";
 import {
   type ManualConnectionInput,
@@ -57,8 +58,9 @@ export function ConnectionPage() {
       connection.pageName ? `${connection.pageName} (${connection.pageId ?? "?"})` : "—"
     ],
     ["Connected", formatDateTime(connection.connectedAt)],
-    ["Access token", connection.hasAccessToken ? "Stored, encrypted" : "None"]
+    ["Access token", tokenText(connection, oauth.ready)]
   ];
+  const expiry = tokenExpiry(connection);
 
   return (
     <>
@@ -71,6 +73,15 @@ export function ConnectionPage() {
         <p className={styles.demo} role="note">
           This is a public demo, so connecting an account is turned off. Replies are recorded as if
           they were sent, but nothing reaches Instagram.
+        </p>
+      )}
+
+      {expiry === "soon" && (
+        <p className={styles.warning} role="alert">
+          Instagram access expires {formatDateTime(connection.tokenExpiresAt)}.{" "}
+          {oauth.ready
+            ? "InstaReply tries to renew it automatically; if that keeps failing, reconnect below."
+            : "Reconnect the account before then so replies keep sending."}
         </p>
       )}
 
@@ -169,4 +180,23 @@ export function ConnectionPage() {
       )}
     </>
   );
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** "soon": the token runs out within a week (or already has). */
+function tokenExpiry(
+  connection: ConnectionView,
+  now = Date.now()
+): "unknown" | "fine" | "soon" | "none" {
+  if (!connection.hasAccessToken) return "none";
+  if (!connection.tokenExpiresAt) return "unknown";
+  return Date.parse(connection.tokenExpiresAt) - now < WEEK_MS ? "soon" : "fine";
+}
+
+function tokenText(connection: ConnectionView, canRenew: boolean): string {
+  if (!connection.hasAccessToken) return "None";
+  if (!connection.tokenExpiresAt) return "Stored, encrypted";
+  const until = `valid until ${formatDateTime(connection.tokenExpiresAt)}`;
+  return `Stored, encrypted · ${until}${canRenew ? " (renews automatically)" : ""}`;
 }

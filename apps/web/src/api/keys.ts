@@ -7,6 +7,7 @@ export const queryKeys = {
   drafts: (status: DraftStatus | undefined, threadId?: string) =>
     ["drafts", status ?? "ALL", threadId ?? "ALL_THREADS"] as const,
   draftCounts: ["draft-counts"] as const,
+  jobs: ["jobs"] as const,
   threadsRoot: ["thread"] as const,
   thread: (threadId: string) => ["thread", threadId] as const,
   contactsRoot: ["contacts"] as const,

@@ -52,6 +52,8 @@ export const connectionViewSchema = z.object({
   scope: z.string().nullable(),
   lastError: z.string().nullable(),
   connectedAt: isoDate.nullable(),
+  /** When the access token stops working; null when unknown (e.g. pasted manually). */
+  tokenExpiresAt: isoDate.nullable(),
   updatedAt: isoDate,
   hasAccessToken: z.boolean()
 });
@@ -507,3 +509,34 @@ export const simulateResponseSchema = z.object({
   messageId: z.string(),
   senderIgId: z.string()
 });
+
+// ---- Background jobs ----
+
+export const jobViewSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Plain-English description, e.g. "Message from @maya". */
+  label: z.string(),
+  attempts: z.number().int(),
+  maxAttempts: z.number().int(),
+  lastError: z.string().nullable(),
+  createdAt: isoDate,
+  finishedAt: isoDate.nullable()
+});
+export type JobView = z.infer<typeof jobViewSchema>;
+
+export const jobsSummarySchema = z.object({
+  driver: z.enum(["postgres", "memory"]),
+  counts: z.object({
+    queued: z.number().int(),
+    running: z.number().int(),
+    /** Waiting to retry after a failure. */
+    retrying: z.number().int(),
+    dead: z.number().int()
+  }),
+  /** Jobs that failed every attempt, newest first (up to 50). */
+  dead: z.array(jobViewSchema)
+});
+export type JobsSummary = z.infer<typeof jobsSummarySchema>;
+
+export const jobIdParamsSchema = z.object({ id: z.string().min(1) });

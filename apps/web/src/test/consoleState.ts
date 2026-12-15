@@ -12,6 +12,7 @@ export function makeConsoleState(overrides: Partial<ConsoleStateView> = {}): Con
       tokenType: "manual",
       scope: "manual",
       lastError: null,
+      tokenExpiresAt: null,
       connectedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       hasAccessToken: true

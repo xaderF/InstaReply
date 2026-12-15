@@ -48,7 +48,7 @@ export class PostgresJobQueue implements JobQueue {
   private handlers?: JobHandlers;
   private timer?: NodeJS.Timeout;
   private running = false;
-  private polling = false;
+  private polling: Promise<void> | null = null;
   private pollAgain = false;
   private lastHousekeeping = 0;
   private readonly inFlight = new Set<Promise<void>>();
@@ -96,8 +96,13 @@ export class PostgresJobQueue implements JobQueue {
   async stop(timeoutMs = 10_000): Promise<void> {
     this.running = false;
     if (this.timer) clearTimeout(this.timer);
-    const finished = Promise.allSettled([...this.inFlight]);
-    await Promise.race([finished, new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
+    // A poll that's mid-claim may still start jobs; wait for it, then for every running job.
+    const finished = (async () => {
+      await this.polling;
+      await Promise.allSettled([...this.inFlight]);
+    })();
+    const timeout = new Promise((resolve) => setTimeout(resolve, timeoutMs).unref?.());
+    await Promise.race([finished, timeout]);
   }
 
   /** Look for work now (instead of at the next poll). */
@@ -107,7 +112,7 @@ export class PostgresJobQueue implements JobQueue {
       this.pollAgain = true;
       return;
     }
-    void this.poll();
+    this.polling = this.poll();
   }
 
   private schedule(): void {
@@ -118,7 +123,6 @@ export class PostgresJobQueue implements JobQueue {
   }
 
   private async poll(): Promise<void> {
-    this.polling = true;
     try {
       do {
         this.pollAgain = false;
@@ -132,7 +136,7 @@ export class PostgresJobQueue implements JobQueue {
     } catch (error) {
       this.logger.error({ error }, "Job queue poll failed");
     } finally {
-      this.polling = false;
+      this.polling = null;
       this.schedule();
     }
   }

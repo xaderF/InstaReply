@@ -26,9 +26,10 @@ export class MemoryJobQueue implements JobQueue {
 
   constructor(
     private readonly logger: FastifyBaseLogger,
-    options: { retries?: boolean } = {}
+    options: { retries?: boolean; retryDelayMs?: (failedAttempts: number) => number } = {}
   ) {
     const retries = options.retries ?? true;
+    const delayFor = options.retryDelayMs ?? retryDelayMs;
     this.queue = new InMemoryQueue<Entry>({
       concurrency: 1,
       onError: (error, entry) => {
@@ -41,7 +42,7 @@ export class MemoryJobQueue implements JobQueue {
         const timer = setTimeout(() => {
           this.timers.delete(timer);
           this.queue.enqueue({ ...entry, attempt: entry.attempt + 1 });
-        }, retryDelayMs(entry.attempt));
+        }, delayFor(entry.attempt));
         timer.unref?.();
         this.timers.add(timer);
       }

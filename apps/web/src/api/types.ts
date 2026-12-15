@@ -14,6 +14,8 @@ export type {
   DraftListResponse,
   DraftView,
   ErrorResponse,
+  JobsSummary,
+  JobView,
   MessageView,
   PolicyView,
   AnalyticsSummary,

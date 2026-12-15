@@ -256,3 +256,104 @@ test("a failed profile lookup doesn't affect the reply and isn't retried right a
   assert.equal(contact.username, null);
   assert.ok(contact.profileFetchedAt);
 });
+
+// ---- Running the same job again (queue retries, Meta redeliveries) ----
+
+/** Saves a message the way an earlier, interrupted run would have, without its draft. */
+async function storedWithoutDraft(incoming: ParsedWebhookJob, receivedAt = new Date()) {
+  const thread = await prisma.thread.upsert({
+    where: { igThreadId: incoming.threadId },
+    update: {},
+    create: { igThreadId: incoming.threadId }
+  });
+  return prisma.message.create({
+    data: {
+      igMessageId: incoming.messageId,
+      threadId: thread.id,
+      senderIgId: incoming.senderId,
+      direction: MessageDirection.IN,
+      text: incoming.text,
+      receivedAt
+    }
+  });
+}
+
+test("a retry resumes a message that was saved but never drafted", async () => {
+  const { worker, sent } = setup();
+  const incoming = job();
+  await storedWithoutDraft(incoming);
+
+  await worker(incoming);
+
+  const draft = await draftFor(incoming.messageId);
+  assert.equal(draft.status, DraftStatus.AUTO_SENT);
+  assert.equal(sent.length, 1);
+  assert.equal(await prisma.message.count({ where: { direction: MessageDirection.IN } }), 1);
+});
+
+test("a retry finishes an automatic send that was drafted but never sent", async () => {
+  const { worker, sent } = setup();
+  const incoming = job();
+  const message = await storedWithoutDraft(incoming);
+  await prisma.replyDraft.create({
+    data: {
+      messageId: message.id,
+      threadId: message.threadId,
+      text: "Drafted before the crash",
+      source: DraftSource.RULE,
+      intent: "pricing",
+      confidence: 0.95,
+      status: DraftStatus.PENDING,
+      holdReason: null
+    }
+  });
+
+  await worker(incoming);
+  await worker(incoming);
+
+  assert.deepEqual(
+    sent.map((s) => s.text),
+    ["Drafted before the crash"]
+  );
+  assert.equal((await draftFor(incoming.messageId)).status, DraftStatus.AUTO_SENT);
+});
+
+test("a retry never sends a held draft or re-drafts a handled message", async () => {
+  const { worker, sent } = setup();
+  await prisma.contact.create({ data: { senderIgId: "vip", segment: ContactSegment.VIP } });
+  const incoming = job({ senderId: "vip", threadId: "t_vip" });
+
+  await worker(incoming);
+  await worker(incoming);
+
+  assert.equal(sent.length, 0);
+  assert.equal(await prisma.replyDraft.count(), 1);
+  assert.equal((await draftFor(incoming.messageId)).status, DraftStatus.PENDING);
+});
+
+test("a retry of an older message doesn't draft over a newer one", async () => {
+  const { worker } = setup();
+  const older = job({ timestamp: Date.now() - 60_000 });
+  await storedWithoutDraft(older, new Date(older.timestamp));
+  const newer = job({ text: "Do you ship to Canada?" });
+  await worker(newer);
+
+  await worker(older);
+
+  assert.equal(
+    await prisma.replyDraft.count({ where: { message: { igMessageId: older.messageId } } }),
+    0
+  );
+  assert.equal((await draftFor(newer.messageId)).status, DraftStatus.AUTO_SENT);
+});
+
+test("the same message processed twice at once gets one message and one draft", async () => {
+  const { worker, sent } = setup();
+  const incoming = job();
+
+  await Promise.all([worker(incoming), worker(incoming)]);
+
+  assert.equal(await prisma.message.count({ where: { direction: MessageDirection.IN } }), 1);
+  assert.equal(await prisma.replyDraft.count(), 1);
+  assert.equal(sent.length, 1);
+});

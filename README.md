@@ -41,7 +41,7 @@ To host the demo, [`render.yaml`](render.yaml) is a Render Blueprint: it creates
 flowchart LR
     IG[Instagram DM] -->|signed webhook| WH["POST /webhook/instagram<br/>HMAC check, dedupe"]
     SIM["Simulate a DM<br/>(demo)"] -->|signed webhook| WH
-    WH -->|ack in ms| Q[[Job queue]]
+    WH -->|"stored, then ack"| Q[["Job queue (Postgres)<br/>SKIP LOCKED, backoff, dead-letter"]]
     Q --> W[Worker]
     W --> D{"Segment template?<br/>Keyword rule?<br/>Else LLM + business facts"}
     D --> P{"Reply policy<br/>for the contact's segment"}
@@ -56,7 +56,10 @@ flowchart LR
 
 ## What it demonstrates
 
-- **Webhook ingestion done properly:** HMAC verification (`X-Hub-Signature-256`) on the raw body, a fast acknowledgement with work done in the background, and idempotent writes so Meta's retries never double-process a message
+- **Webhook ingestion done properly:** HMAC verification (`X-Hub-Signature-256`) on the raw body, and an acknowledgement only once the job is safely stored
+- **A durable job queue in Postgres:** jobs claimed with `FOR UPDATE SKIP LOCKED` (several instances can share it), retries with exponential backoff, a dead-letter list with one-click retry, abandoned-job recovery and graceful shutdown
+- **An idempotent worker:** running a message twice, at once or after a crash, never double-replies; an interrupted run carries on where it stopped (tested with concurrent runs against real Postgres)
+- **Meta token lifecycle:** OAuth tokens are swapped for long-lived ones and renewed by a scheduled job before they expire; the console warns when one is about to run out
 - **Reply drafting:** segment template, then keyword rules (editable and reorderable in the console), then the LLM, which answers from a business knowledge base and holds the reply when the answer isn't there. Pluggable OpenAI or Anthropic providers behind one interface, with prompt caching and every call recorded
 - **Safe sending:** one module sends replies; it claims a draft atomically so two clicks can't send twice, and it enforces Meta's 24-hour reply window
 - **Approval inbox and conversations:** edit/send, regenerate or reject drafts with optimistic updates and rollback; a full conversation view with manual replies; keyboard shortcuts; every "held" reason links to the setting that caused it
@@ -117,6 +120,7 @@ Set these values:
 | `LLM_PROVIDER` | no | `openai` (default), `anthropic`, or `none` (no AI calls: rules answer, everything else waits for review) |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | if `openai` | Default model `gpt-4.1-mini` |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | if `anthropic` | Default model `claude-opus-5-5` |
+| `QUEUE_DRIVER` | no | `postgres` (default): durable jobs with retries. `memory`: lost on restart, for tests |
 | `DEMO_MODE` | no | `true` for a public demo: one-click sign-in, simulated DMs, nothing sent to Instagram, account settings locked |
 | `DEMO_RESET_HOURS` | no | In demo mode, reload the demo data this often (default `6`; `0` = never) |
 | `LLM_PRICE_INPUT_PER_MTOK`, `LLM_PRICE_OUTPUT_PER_MTOK`, `LLM_PRICE_CACHE_READ_PER_MTOK`, `LLM_PRICE_CACHE_WRITE_PER_MTOK` | no | USD per million tokens, from your provider's pricing page. Only used for the analytics spend estimate; leave empty to see token counts only |
@@ -307,6 +311,11 @@ Conversations and contacts:
 - `POST /api/conversations/:id/reply` - body `{ text }`; sends the waiting draft with your text, or a follow-up. 422 after the 24-hour window
 - `GET /api/contacts?search=&segment=&limit=&cursor=` - contacts with an exact total, filterable by segment
 
+Background jobs:
+
+- `GET /api/jobs` - counts (waiting, running, retrying, failed) and the jobs that failed every attempt
+- `POST /api/jobs/:id/retry` - run a failed job again (409 unless it failed)
+
 Demo:
 
 - `POST /api/demo/simulate` - body `{ text, username | senderIgId }`; signs and posts a fake DM to the webhook. Rate-limited; only in demo mode or outside production
@@ -362,7 +371,10 @@ apps/server/src/
   plugins/auth.ts             login, sessions, route guard
   plugins/securityHeaders.ts  nosniff, anti-framing, referrer policy, HSTS in production
   http/                       Zod schemas (shared with the frontend), typed errors, error handler, /docs
-  queue/inMemoryQueue.ts
+  queue/
+    jobs.ts                   job names, payloads, retry backoff
+    postgresQueue.ts          durable queue: SKIP LOCKED claims, retries, dead-letter, recovery
+    memoryQueue.ts            the same interface in memory (QUEUE_DRIVER=memory)
   routes/
     webhook.ts                Meta webhook verify + ingest, background worker
     api.ts                    JSON API for the console
@@ -392,6 +404,8 @@ apps/server/src/
     conversations.ts          one-row-per-thread summaries in SQL, keyset pagination
     contacts.ts               contact search and segment filter
     profiles.ts               Instagram username/name/photo lookup, refreshed weekly
+    jobs.ts                   job counts, failed-job list and retry
+    tokenRefresh.ts           renews the Meta access token before it expires
     consoleState.ts           builds the console's state payload
     metaGraph.ts              Graph API version (one place to bump) + request timeout
     metaOauth.ts              Meta OAuth/Graph helpers
@@ -414,7 +428,7 @@ docs/roadmap.md               feature plan
 
 ## Current Limitations
 
-- In-memory queue only (no durable broker or retries)
+- One job at a time per server instance keeps each conversation in order; several instances could process two messages from one thread at once
 - Live updates reach browsers connected to the same server instance (several instances would need Redis pub/sub or Postgres LISTEN/NOTIFY)
 - The knowledge base puts every enabled fact in the prompt (up to ~8,000 characters); retrieval (RAG) is planned for when that's outgrown
 - Single operator account (one shared password, no per-user accounts)

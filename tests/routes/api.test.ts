@@ -31,6 +31,7 @@ type ConnectionRecord = {
   tokenType: string | null;
   scope: string | null;
   lastError: string | null;
+  tokenExpiresAt: Date | null;
   connectedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -63,6 +64,7 @@ function createPrismaMock() {
     tokenType: null,
     scope: null,
     lastError: null,
+    tokenExpiresAt: null,
     connectedAt: null,
     createdAt: new Date(),
     updatedAt: new Date()
@@ -459,18 +461,20 @@ test("GET /oauth/meta/callback exchanges the code and stores the account with an
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input);
     requested.push(url);
-    const body = url.includes("/oauth/access_token")
-      ? { access_token: "long_lived_token", token_type: "bearer", scope: "pages_show_list" }
-      : {
-          data: [
-            { id: "page_without_ig", name: "Other Page" },
-            {
-              id: "page_1",
-              name: "Demo Shop",
-              instagram_business_account: { id: "ig_biz_999", username: "demoshop" }
-            }
-          ]
-        };
+    const body = url.includes("grant_type=fb_exchange_token")
+      ? { access_token: "long_lived_token", token_type: "bearer", expires_in: 5_184_000 }
+      : url.includes("/oauth/access_token")
+        ? { access_token: "short_lived_token", token_type: "bearer", scope: "pages_show_list" }
+        : {
+            data: [
+              { id: "page_without_ig", name: "Other Page" },
+              {
+                id: "page_1",
+                name: "Demo Shop",
+                instagram_business_account: { id: "ig_biz_999", username: "demoshop" }
+              }
+            ]
+          };
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { "content-type": "application/json" }
@@ -488,7 +492,12 @@ test("GET /oauth/meta/callback exchanges the code and stores the account with an
     assert.match(String(response.headers.location), /Instagram%20connected%20successfully/);
     assert.ok(requested[0].startsWith("https://graph.facebook.com/v26.0/oauth/access_token?"));
     assert.match(requested[0], /code=auth_code/);
-    assert.ok(requested[1].startsWith("https://graph.facebook.com/v26.0/me/accounts?"));
+    // The hours-long token from the code is swapped for a ~60-day one before it's stored.
+    assert.match(
+      requested[1],
+      /grant_type=fb_exchange_token&.*fb_exchange_token=short_lived_token/
+    );
+    assert.ok(requested[2].startsWith("https://graph.facebook.com/v26.0/me/accounts?"));
 
     assert.equal(db.connection.status, ConnectionStatus.CONNECTED);
     assert.equal(db.connection.igBusinessAccountId, "ig_biz_999");
@@ -497,6 +506,9 @@ test("GET /oauth/meta/callback exchanges the code and stores the account with an
       decryptSecret(String(db.connection.accessToken), env.tokenEncryptionKey),
       "long_lived_token"
     );
+    assert.equal(db.connection.scope, "pages_show_list");
+    const daysLeft = (Number(db.connection.tokenExpiresAt) - Date.now()) / 86_400_000;
+    assert.ok(daysLeft > 59.9 && daysLeft <= 60, `expires in ${daysLeft} days`);
   } finally {
     globalThis.fetch = originalFetch;
     await app.close();

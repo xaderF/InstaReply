@@ -38,6 +38,8 @@ const envSchema = z
       .min(0)
       .max(24 * 7)
       .default(6),
+    // "postgres": durable jobs with retries (default). "memory": lost on restart; for tests.
+    QUEUE_DRIVER: z.enum(["postgres", "memory"]).default("postgres"),
     LLM_PROVIDER: z.enum(LLM_PROVIDERS).default("openai"),
     OPENAI_API_KEY: z.string().default(""),
     OPENAI_MODEL: z.string().default("gpt-4.1-mini"),
@@ -73,6 +75,8 @@ export type Env = {
   demoMode: boolean;
   /** Hours between demo data reloads; 0 = never. */
   demoResetHours: number;
+  /** Where background jobs are kept (see QUEUE_DRIVER). */
+  queueDriver: "postgres" | "memory";
   port: number;
   databaseUrl: string;
   appSecret: string;
@@ -104,6 +108,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     isProduction: parsed.NODE_ENV === "production",
     demoMode: parsed.DEMO_MODE,
     demoResetHours: parsed.DEMO_RESET_HOURS,
+    queueDriver: parsed.QUEUE_DRIVER,
     port: parsed.PORT,
     databaseUrl: parsed.DATABASE_URL,
     appSecret: parsed.APP_SECRET,

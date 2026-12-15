@@ -7,7 +7,9 @@ import { registerApiDocs } from "./http/docs";
 import { registerHttp } from "./http/setup";
 import { registerAuth } from "./plugins/auth";
 import { registerSecurityHeaders } from "./plugins/securityHeaders";
-import { InMemoryQueue } from "./queue/inMemoryQueue";
+import type { JobQueue } from "./queue/jobs";
+import { MemoryJobQueue } from "./queue/memoryQueue";
+import { PostgresJobQueue } from "./queue/postgresQueue";
 import { registerAnalyticsRoutes } from "./routes/analytics";
 import { registerApiRoutes } from "./routes/api";
 import { registerConsoleRoutes } from "./routes/console";
@@ -19,7 +21,8 @@ import { registerEventRoutes } from "./routes/events";
 import { registerKnowledgeRoutes } from "./routes/knowledge";
 import { registerOauthRoutes } from "./routes/oauth";
 import { registerRuleRoutes } from "./routes/rules";
-import { createWebhookWorker, registerWebhookRoutes } from "./routes/webhook";
+import { registerJobRoutes } from "./routes/jobs";
+import { createWebhookWorker, registerWebhookRoutes, type WebhookQueue } from "./routes/webhook";
 import { AnalyticsService } from "./services/analytics";
 import { encryptLegacyTokens, getConnectedCredentials } from "./services/connection";
 import { DemoIgService, IgService, InstagramGraphService } from "./services/ig";
@@ -27,6 +30,11 @@ import { recoverStuckSends } from "./services/replySender";
 import { KnowledgeService } from "./services/knowledge";
 import { createLlmService } from "./services/llm";
 import { DbRulesService } from "./services/rules";
+import {
+  refreshConnectionToken,
+  TOKEN_CHECK_INTERVAL_MS,
+  tokenCheckKey
+} from "./services/tokenRefresh";
 import { ParsedWebhookJob } from "./types/meta";
 
 async function bootstrap(): Promise<void> {
@@ -58,12 +66,11 @@ async function bootstrap(): Promise<void> {
     app.log.warn({ recovered }, "Marked replies stuck mid-send as FAILED; check them in the inbox");
   }
 
-  const queue = new InMemoryQueue<ParsedWebhookJob>({
-    concurrency: 1,
-    onError: (error, job) => {
-      app.log.error({ error, job }, "Queue job failed");
-    }
-  });
+  // One job at a time keeps each conversation's messages in order.
+  const jobs: JobQueue =
+    env.queueDriver === "postgres"
+      ? new PostgresJobQueue(prisma, app.log, { concurrency: 1 })
+      : new MemoryJobQueue(app.log);
 
   // Every AI call is recorded for the analytics page. Best-effort: a failed insert is logged,
   // never allowed to affect the reply.
@@ -92,17 +99,18 @@ async function bootstrap(): Promise<void> {
         }
       });
 
-  queue.start(
-    createWebhookWorker({
-      env,
-      logger: app.log,
-      prisma,
-      llm,
-      rules,
-      knowledge,
-      ig
-    })
-  );
+  const worker = createWebhookWorker({ env, logger: app.log, prisma, llm, rules, knowledge, ig });
+  jobs.start({
+    "webhook.message": (job) => worker(job),
+    "connection.refreshToken": async () => {
+      const result = await refreshConnectionToken({ prisma, env, logger: app.log });
+      app.log.info({ result }, "Checked the Instagram access token");
+    }
+  });
+  const webhookQueue: WebhookQueue = {
+    enqueue: (job: ParsedWebhookJob) =>
+      jobs.enqueue("webhook.message", job, { dedupeKey: `webhook.message:${job.messageId}` })
+  };
 
   // Reports 503 when the database is unreachable, so a load balancer or uptime check notices.
   app.get("/health", async (_request, reply) => {
@@ -116,7 +124,7 @@ async function bootstrap(): Promise<void> {
   });
   app.get("/", async (_request, reply) => reply.redirect("/app"));
 
-  registerWebhookRoutes(app, { env, logger: app.log, queue });
+  registerWebhookRoutes(app, { env, logger: app.log, queue: webhookQueue });
   await registerConsoleRoutes(app, { cacheIndex: env.isProduction });
   registerApiRoutes(app, { prisma, ig, env, logger: app.log });
   registerDraftRoutes(app, { prisma, ig, env, logger: app.log, rules, llm, knowledge });
@@ -126,6 +134,7 @@ async function bootstrap(): Promise<void> {
   registerAnalyticsRoutes(app, { analytics });
   registerEventRoutes(app);
   registerDemoRoutes(app, { prisma, env });
+  registerJobRoutes(app, { prisma, driver: jobs.driver });
   registerOauthRoutes(app, { prisma, env, logger: app.log });
 
   if (env.demoMode) {
@@ -134,7 +143,21 @@ async function bootstrap(): Promise<void> {
     app.addHook("onClose", async () => stopResets());
   }
 
+  // Demo deployments never connect a real account, so there's no token to renew.
+  if (!env.demoMode) {
+    const checkToken = () =>
+      jobs
+        .enqueue("connection.refreshToken", {}, { dedupeKey: tokenCheckKey(new Date()) })
+        .catch((error: unknown) => app.log.error({ error }, "Couldn't schedule the token check"));
+    void checkToken();
+    const timer = setInterval(checkToken, TOKEN_CHECK_INTERVAL_MS);
+    timer.unref();
+    app.addHook("onClose", async () => clearInterval(timer));
+  }
+
+  // Let running jobs finish before the database connection closes.
   app.addHook("onClose", async () => {
+    await jobs.stop();
     await prisma.$disconnect();
   });
 
