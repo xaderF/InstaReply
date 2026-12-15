@@ -59,6 +59,7 @@ flowchart LR
 - **Webhook ingestion done properly:** HMAC verification (`X-Hub-Signature-256`) on the raw body, and an acknowledgement only once the job is safely stored
 - **A durable job queue in Postgres:** jobs claimed with `FOR UPDATE SKIP LOCKED` (several instances can share it), retries with exponential backoff, a dead-letter list with one-click retry, abandoned-job recovery and graceful shutdown
 - **An idempotent worker:** running a message twice, at once or after a crash, never double-replies; an interrupted run carries on where it stopped (tested with concurrent runs against real Postgres)
+- **Retrieval with an eval set:** once the knowledge base outgrows the prompt budget, Postgres full-text search puts the most relevant facts first (recall@3 97%; the answer reaches the prompt for 100% of eval questions vs 53% without search; `npm run eval:knowledge`)
 - **Meta token lifecycle:** OAuth tokens are swapped for long-lived ones and renewed by a scheduled job before they expire; the console warns when one is about to run out
 - **Reply drafting:** segment template, then keyword rules (editable and reorderable in the console), then the LLM, which answers from a business knowledge base and holds the reply when the answer isn't there. Pluggable OpenAI or Anthropic providers behind one interface, with prompt caching and every call recorded
 - **Safe sending:** one module sends replies; it claims a draft atomically so two clicks can't send twice, and it enforces Meta's 24-hour reply window
@@ -272,6 +273,7 @@ For a real account, the `Dockerfile` builds a production image (multi-stage, run
 - `npm run format` / `npm run format:check` - Prettier
 - `npm run test:e2e` - Playwright end-to-end tests (builds must be current: `npm run build`)
 - `npm run screenshots` - regenerate `docs/screenshots/`
+- `npm run eval:knowledge` - knowledge retrieval eval report (uses the local test database)
 - `npm run seed` - load demo contacts and conversations (refuses to run with `NODE_ENV=production`)
 - `npm run db:up` / `npm run db:down` - start/stop the local Postgres container
 - `npm run prisma:migrate` - create and apply a new migration in development
@@ -396,6 +398,7 @@ apps/server/src/
     replySender.ts            the only code that sends replies (atomic claim, 24h window)
     drafting.ts               template → rule → LLM choice, hold reasons
     knowledge.ts              business facts → prompt context, with a character budget and cache
+    knowledgeSearch.ts        full-text retrieval of relevant facts (GIN expression index)
     rules.ts                  keyword matching + database-backed rules with a cache
     events.ts                 in-process event bus for live updates
     analytics.ts              SQL metrics (time-zone aware), cached 60s
@@ -430,7 +433,7 @@ docs/roadmap.md               feature plan
 
 - One job at a time per server instance keeps each conversation in order; several instances could process two messages from one thread at once
 - Live updates reach browsers connected to the same server instance (several instances would need Redis pub/sub or Postgres LISTEN/NOTIFY)
-- The knowledge base puts every enabled fact in the prompt (up to ~8,000 characters); retrieval (RAG) is planned for when that's outgrown
+- Knowledge retrieval is lexical (full-text search); a question sharing no words with the answering fact can miss it. Embeddings could slot in behind the `KnowledgeRetriever` interface
 - Single operator account (one shared password, no per-user accounts)
 - Single Instagram connection per deployment
 - Login rate limiting is in-memory (resets on restart, per server instance)

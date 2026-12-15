@@ -84,3 +84,36 @@ test("owner text can't open or close prompt tags", () => {
   ]);
   assert.doesNotMatch(context.text, /<\/business>/);
 });
+
+test("priority entries are fitted first but still written under their category", () => {
+  const entries = [
+    {
+      id: "a",
+      title: "Alpha price",
+      content: "x".repeat(40),
+      category: "PRICING" as const,
+      enabled: true
+    },
+    {
+      id: "b",
+      title: "Beta price",
+      content: "x".repeat(40),
+      category: "PRICING" as const,
+      enabled: true
+    },
+    {
+      id: "z",
+      title: "Zeta hours",
+      content: "x".repeat(40),
+      category: "HOURS" as const,
+      enabled: true
+    }
+  ];
+  // Room for roughly two entries.
+  const context = buildBusinessContext(null, entries, 150, ["z"]);
+
+  assert.deepEqual(context.includedEntryIds, ["a", "z"]);
+  assert.deepEqual(context.omittedEntryIds, ["b"]);
+  assert.ok(context.text.indexOf("## Pricing") < context.text.indexOf("## Hours"));
+  assert.ok(context.text.length <= 150);
+});

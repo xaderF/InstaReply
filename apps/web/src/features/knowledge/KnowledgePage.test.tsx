@@ -33,7 +33,7 @@ function api(
 }
 
 describe("Knowledge page", () => {
-  it("shows the budget, and flags facts that don't fit", async () => {
+  it("shows the budget, and flags facts used only when relevant", async () => {
     api(
       [
         entry("a"),
@@ -49,9 +49,11 @@ describe("Knowledge page", () => {
       "aria-valuenow",
       "7900"
     );
-    expect(screen.getByText(/1 enabled fact doesn't fit/)).toBeInTheDocument();
+    expect(screen.getByText(/1 enabled fact doesn't fit in every reply/)).toHaveTextContent(
+      /search picks the most relevant facts first/
+    );
     // Only the enabled one that's cut gets the badge, not the one that's simply off.
-    expect(screen.getAllByText("Doesn't fit")).toHaveLength(1);
+    expect(screen.getAllByText("When relevant")).toHaveLength(1);
   });
 
   it("adds a fact", async () => {

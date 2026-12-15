@@ -1,5 +1,12 @@
 # InstaReply Feature Roadmap
 
+> **Status (December 14, 2026):** features 0–6 are built, plus everything under "Backend depth" except multi-account. Two deliberate departures from this plan:
+>
+> - **Queue:** a Postgres job table claimed with `FOR UPDATE SKIP LOCKED` (`apps/server/src/queue/postgresQueue.ts`) instead of BullMQ or pg-boss. That meant no Redis, no second database driver, and the queue lives in the same Prisma migrations and integration tests as everything else.
+> - **Retrieval (3B):** Postgres full-text search (`services/knowledgeSearch.ts`) instead of pgvector embeddings. It needs no embeddings provider (Anthropic has none) and no database extension, and the eval set shows it's enough for a shop-sized knowledge base: recall@3 97%, and the answering fact reaches an over-budget prompt for 100% of eval questions vs 53% without search (`npm run eval:knowledge`). Embeddings can slot in behind the `KnowledgeRetriever` interface if paraphrased questions start missing.
+>
+> The rest of this document is the original plan, kept for reference.
+
 A build plan for the next six features: what each one needs in the backend and frontend, in the order that makes the most sense to build them.
 
 ## Build order at a glance
