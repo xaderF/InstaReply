@@ -16,6 +16,7 @@ import { generateReply, holdReasonFor } from "../services/drafting";
 import { events } from "../services/events";
 import { KnowledgeSource } from "../services/knowledge";
 import { ensurePolicy } from "../services/policy";
+import { ensureContactProfile } from "../services/profiles";
 import { SENDABLE_STATUSES, sendDraft } from "../services/replySender";
 import { RulesService } from "../services/rules";
 import { ParsedWebhookJob, MetaMessagingEvent, MetaWebhookPayload } from "../types/meta";
@@ -203,15 +204,17 @@ export function createWebhookWorker(deps: WorkerDeps) {
 
     if (holdReason) {
       deps.logger.info({ draftId: draft.id, holdReason }, "Draft held for approval");
-      return;
+    } else {
+      try {
+        await sendDraft(deps, draft.id, { mode: "auto" });
+      } catch (error) {
+        // sendDraft already marked the draft FAILED and logged the attempt; it shows in the inbox.
+        deps.logger.error({ error, draftId: draft.id }, "Auto-send failed");
+      }
     }
 
-    try {
-      await sendDraft(deps, draft.id, { mode: "auto" });
-    } catch (error) {
-      // sendDraft already marked the draft FAILED and logged the attempt; it shows in the inbox.
-      deps.logger.error({ error, draftId: draft.id }, "Auto-send failed");
-    }
+    // After the reply, so a slow profile lookup never delays it.
+    await ensureContactProfile(deps, contact);
   };
 }
 

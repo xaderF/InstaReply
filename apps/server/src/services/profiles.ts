@@ -39,8 +39,3 @@ export async function ensureContactProfile(
     });
   }
 }
-
-/** "@maya" when the username is known, otherwise the raw account ID. */
-export function displayHandle(contact: { senderIgId: string; username?: string | null }): string {
-  return contact.username ? `@${contact.username}` : contact.senderIgId;
-}
