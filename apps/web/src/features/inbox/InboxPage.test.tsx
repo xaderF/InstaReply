@@ -183,4 +183,33 @@ describe("Inbox", () => {
       "/conversations/thread_1"
     );
   });
+
+  it("confirms a send even when the server answers after the card is gone", async () => {
+    // Real networks are slower than React: the card is removed optimistically first.
+    const user = userEvent.setup();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let drafts = [makeDraft()];
+    globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = String(input);
+      if (init.method === "POST") {
+        await gate;
+        drafts = [];
+        return new Response("{}", { status: 200 });
+      }
+      if (!url.startsWith("/api/drafts")) return new Response("{}", { status: 404 });
+      const body = url.startsWith("/api/drafts/counts")
+        ? { pending: drafts.length, failed: 0 }
+        : { items: drafts, nextCursor: null };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+    renderWithApp(<InboxPage />);
+
+    const card = await screen.findByRole("article", { name: /Draft for/ });
+    await user.click(within(card).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.queryByRole("article", { name: /Draft for/ })).toBeNull());
+
+    release();
+    expect(await screen.findByText("Reply sent to maya.designs.")).toBeInTheDocument();
+  });
 });

@@ -1,7 +1,9 @@
 .layout {
+  /* Fill the window below the page header (and the demo banner, when there is one). */
+  --above: 190px;
   display: grid;
   grid-template-columns: minmax(260px, 330px) minmax(0, 1fr);
-  height: calc(100vh - 190px);
+  height: calc(100dvh - var(--above));
   min-height: 480px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -173,12 +175,13 @@
 
 .messages {
   flex: 1;
-  min-height: 120px;
+  min-height: 100px;
   overflow: hidden;
 }
 
 .draft {
-  max-height: 45%;
+  flex: none;
+  max-height: 60%;
   padding: var(--space-3) var(--space-4) 0;
   border-top: 1px solid var(--border);
   overflow-y: auto;
@@ -210,8 +213,8 @@
 /* Narrow screens: show the list, or the open conversation, not both. */
 @media (max-width: 860px) {
   .layout {
+    --above: 220px;
     grid-template-columns: 1fr;
-    height: calc(100vh - 170px);
   }
 
   .list {
@@ -233,5 +236,15 @@
 
   .paneSegment {
     display: none;
+  }
+}
+
+:global(main:has(aside[aria-label="Demo"])) .layout {
+  --above: 270px;
+}
+
+@media (max-width: 860px) {
+  :global(main:has(aside[aria-label="Demo"])) .layout {
+    --above: 330px;
   }
 }

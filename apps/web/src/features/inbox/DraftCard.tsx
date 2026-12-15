@@ -45,9 +45,26 @@ export function DraftCard({
   active?: boolean;
 }) {
   const toast = useToast();
-  const approve = useApproveDraft();
-  const reject = useRejectDraft();
-  const regenerate = useRegenerateDraft();
+  const approve = useApproveDraft({
+    onSuccess: (result, input) =>
+      result === "already-handled"
+        ? toast.show("Someone already handled this draft.")
+        : toast.success(
+            `Reply sent to ${displayName(input.draft.customer.igId, input.draft.customer.username)}.`
+          ),
+    onError: toast.error
+  });
+  const reject = useRejectDraft({
+    onSuccess: (result) =>
+      toast.show(
+        result === "already-handled" ? "Someone already handled this draft." : "Draft rejected."
+      ),
+    onError: toast.error
+  });
+  const regenerate = useRegenerateDraft({
+    onSuccess: () => toast.success("New draft ready."),
+    onError: toast.error
+  });
   const [text, setText] = useState(draft.finalText ?? draft.text);
   const [showThread, setShowThread] = useState(false);
   const textareaId = useId();
@@ -62,36 +79,11 @@ export function DraftCard({
   const name = displayName(draft.customer.igId, draft.customer.username);
   const canSend = !busy && !replyWindow.expired && Boolean(text.trim()) && !tooLong;
 
-  const send = () =>
-    approve.mutate(
-      { draft, text: edited ? text.trim() : undefined },
-      {
-        onSuccess: (result) =>
-          result === "already-handled"
-            ? toast.show("Someone already handled this draft.")
-            : toast.success(`Reply sent to ${name}.`),
-        onError: toast.error
-      }
-    );
-
-  const rejectDraft = () =>
-    reject.mutate(
-      { draft },
-      {
-        onSuccess: (result) =>
-          toast.show(
-            result === "already-handled" ? "Someone already handled this draft." : "Draft rejected."
-          ),
-        onError: toast.error
-      }
-    );
-
+  const send = () => approve.mutate({ draft, text: edited ? text.trim() : undefined });
+  const rejectDraft = () => reject.mutate({ draft });
   const regenerateDraft = () => {
     if (edited && !window.confirm("Replace your edits with a new draft?")) return;
-    regenerate.mutate(draft, {
-      onSuccess: () => toast.success("New draft ready."),
-      onError: toast.error
-    });
+    regenerate.mutate(draft);
   };
 
   // Cmd/Ctrl+Enter sends from the reply box; Escape leaves it (back to J/K navigation).
@@ -111,27 +103,37 @@ export function DraftCard({
       aria-label={`Draft for ${name}`}
       data-draft-id={draft.id}
       data-active={active || undefined}
+      data-compact={inConversation || undefined}
       tabIndex={-1}
     >
-      <header className={styles.header}>
-        <Avatar id={draft.customer.igId} src={draft.customer.profilePicUrl} name={name} />
-        <div className={styles.who}>
-          <div className={styles.nameRow}>
-            <span className={styles.name}>{name}</span>
-            <SegmentBadge segment={draft.customer.segment} />
-          </div>
-          <span className={styles.meta} title={formatDateTime(draft.message.receivedAt)}>
-            {timeAgo(draft.message.receivedAt, now)}
-          </span>
-        </div>
-        {actionable ? (
+      {inConversation ? (
+        <header className={styles.compactHeader}>
+          <span className={styles.compactTitle}>Drafted reply</span>
           <Badge tone={replyWindow.expired ? "neutral" : replyWindow.urgent ? "warning" : "info"}>
             {replyWindow.label}
           </Badge>
-        ) : (
-          <DraftStatusBadge status={draft.status} />
-        )}
-      </header>
+        </header>
+      ) : (
+        <header className={styles.header}>
+          <Avatar id={draft.customer.igId} src={draft.customer.profilePicUrl} name={name} />
+          <div className={styles.who}>
+            <div className={styles.nameRow}>
+              <span className={styles.name}>{name}</span>
+              <SegmentBadge segment={draft.customer.segment} />
+            </div>
+            <span className={styles.meta} title={formatDateTime(draft.message.receivedAt)}>
+              {timeAgo(draft.message.receivedAt, now)}
+            </span>
+          </div>
+          {actionable ? (
+            <Badge tone={replyWindow.expired ? "neutral" : replyWindow.urgent ? "warning" : "info"}>
+              {replyWindow.label}
+            </Badge>
+          ) : (
+            <DraftStatusBadge status={draft.status} />
+          )}
+        </header>
+      )}
 
       {!inConversation && (
         <p className={styles.message}>{draft.message.text || <em>(no text)</em>}</p>
@@ -179,7 +181,7 @@ export function DraftCard({
               onChange={(event) => setText(event.target.value)}
               onKeyDown={onReplyKeyDown}
               disabled={busy}
-              rows={3}
+              rows={inConversation ? 2 : 3}
             />
             <div className={styles.counter} data-over={tooLong || undefined}>
               {edited && <span>Edited · </span>}

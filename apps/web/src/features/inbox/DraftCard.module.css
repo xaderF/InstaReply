@@ -149,3 +149,20 @@
   font-size: var(--text-sm);
   font-weight: 600;
 }
+
+.compactHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.compactTitle {
+  font-weight: 650;
+}
+
+/* Inside a conversation the card is tighter, so its buttons stay in view. */
+.card[data-compact] {
+  gap: var(--space-3);
+  padding: var(--space-4);
+}

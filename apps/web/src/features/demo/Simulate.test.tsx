@@ -125,7 +125,9 @@ describe("Simulate a DM", () => {
     api({ enabled: true, simulator: true });
     renderWithApp(<ConnectionPage />);
 
-    expect(await screen.findByRole("note")).toHaveTextContent(/connecting an account is turned off/);
+    expect(await screen.findByRole("note")).toHaveTextContent(
+      /connecting an account is turned off/
+    );
     expect(screen.queryByText(/Connect manually/)).toBeNull();
   });
 });

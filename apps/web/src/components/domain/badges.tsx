@@ -34,7 +34,15 @@ const CONNECTION: Record<ConnectionView["status"], { tone: Tone; label: string }
   ERROR: { tone: "danger", label: "Connection error" }
 };
 
-export function ConnectionBadge({ status }: { status: ConnectionView["status"] }) {
+/** The Instagram connection's state; a demo shows "Demo mode" (replies are simulated). */
+export function ConnectionBadge({
+  status,
+  demo = false
+}: {
+  status: ConnectionView["status"];
+  demo?: boolean;
+}) {
+  if (demo) return <Badge tone="info">● Demo mode</Badge>;
   const { tone, label } = CONNECTION[status];
   return <Badge tone={tone}>● {label}</Badge>;
 }

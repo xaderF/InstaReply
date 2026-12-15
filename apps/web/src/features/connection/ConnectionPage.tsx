@@ -74,7 +74,10 @@ export function ConnectionPage() {
         </p>
       )}
 
-      <Card title="Connection" actions={<ConnectionBadge status={connection.status} />}>
+      <Card
+        title="Connection"
+        actions={<ConnectionBadge status={connection.status} demo={demo.enabled} />}
+      >
         <dl className={styles.details}>
           {details.map(([label, value]) => (
             <div key={label}>

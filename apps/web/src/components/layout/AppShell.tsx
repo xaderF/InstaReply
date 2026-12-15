@@ -123,7 +123,9 @@ function Shell() {
               ✦ Simulate a DM
             </button>
           )}
-          {state.data && <ConnectionBadge status={state.data.connection.status} />}
+          {state.data && (
+            <ConnectionBadge status={state.data.connection.status} demo={state.data.demo.enabled} />
+          )}
           <form method="post" action="/logout">
             <button type="submit" className={styles.signOut}>
               Sign out

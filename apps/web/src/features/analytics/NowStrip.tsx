@@ -30,7 +30,11 @@ export function NowStrip() {
       <Link to="/connection" className={styles.stat}>
         <span className={styles.label}>Instagram</span>
         <span className={styles.badge}>
-          {state.data ? <ConnectionBadge status={state.data.connection.status} /> : "–"}
+          {state.data ? (
+            <ConnectionBadge status={state.data.connection.status} demo={state.data.demo.enabled} />
+          ) : (
+            "–"
+          )}
         </span>
         <span className={styles.hint}>
           {state.data?.connection.pageName ?? "Connection settings →"}
