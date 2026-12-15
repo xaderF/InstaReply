@@ -280,7 +280,8 @@ For a real account, the `Dockerfile` builds a production image (multi-stage, run
 - `npm run prisma:deploy` - apply existing migrations (fresh setup, CI, production)
 - `npm run prisma:generate` - generate Prisma client
 - `npm run perf:webhook` - run quick webhook benchmark
-- `npm run perf:webhook:resume` - run multi-scenario benchmark and save report
+- `npm run perf:webhook:resume` - run multi-scenario benchmark (in-memory queue) and save report
+- `npm run perf:webhook:postgres` - the same with the durable Postgres queue, as in production (local test database)
 
 ## API Endpoints
 

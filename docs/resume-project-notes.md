@@ -44,50 +44,37 @@ As of December 14, 2026: 111 server unit tests, 71 console component tests, 100 
 - Caveat: the questions were written for the eval and search is lexical, so paraphrases that share no words with a fact would miss. That's the case for adding embeddings behind the same interface
 
 ## Performance Test Cases Added
-Note: these numbers predate the durable queue and measure the in-memory driver (`QUEUE_DRIVER=memory`). With the default Postgres queue, each acknowledgement also includes one INSERT; re-run the benchmark before quoting ACK latency for the durable path.
-
-- Benchmark script: `scripts/perf/webhookBench.ts`
+- Benchmark script: `scripts/perf/webhookBench.ts` (signed requests against the real webhook route; `--queue memory|postgres`)
 - NPM scripts:
-  - `npm run perf:webhook`
-  - `npm run perf:webhook:resume`
-- Output report: `docs/perf/latest-webhook-bench.json`
+  - `npm run perf:webhook` (quick check)
+  - `npm run perf:webhook:resume` (in-memory queue) → `docs/perf/latest-webhook-bench.json`
+  - `npm run perf:webhook:postgres` (durable queue, as in production; needs the local test database) → `docs/perf/latest-webhook-bench-postgres.json`
 
 ### Benchmark Scenarios
 1. `baseline`: 500 requests, concurrency 25
-2. `burst`: 2000 requests, concurrency 100
-3. `queue_stress`: 1000 requests, concurrency 50, simulated worker delay 3 ms/job
+2. `burst`: 2,000 requests, concurrency 100
+3. `queue_stress`: 1,000 requests, concurrency 50, simulated worker delay 3 ms/job
 
-## Raw Metrics (Generated February 21, 2026)
-Source: `docs/perf/latest-webhook-bench.json`
+## Raw Metrics (December 14, 2026, local machine, Postgres 16 on localhost)
+With the Postgres queue, each acknowledgement includes storing the job (one INSERT with a dedupe check), and the drain time is how long workers took to claim and finish every job afterwards. Every request succeeded and every job was processed exactly once in all six runs.
 
-1. Baseline
-- Success rate: 100%
-- p50 ACK latency: 4.52 ms
-- p95 ACK latency: 33.55 ms
-- p99 ACK latency: 58.00 ms
-- ACK throughput: 2,993 req/s
+| Scenario | Queue | ACK p50 | ACK p95 | ACK p99 | ACK throughput | Drain after last ACK |
+|---|---|---|---|---|---|---|
+| baseline (500 @ 25) | memory | 5.1 ms | 29.7 ms | 46.0 ms | 3,262 req/s | 0 ms |
+| baseline (500 @ 25) | **postgres** | 6.8 ms | 30.8 ms | 48.4 ms | 2,667 req/s | 240 ms |
+| burst (2,000 @ 100) | memory | 8.3 ms | 59.8 ms | 291.8 ms | 5,506 req/s | 0 ms |
+| burst (2,000 @ 100) | **postgres** | 13.9 ms | 151.2 ms | 332.5 ms | 3,782 req/s | 859 ms |
+| queue_stress (1,000 @ 50, 3 ms jobs) | memory | 4.2 ms | 22.1 ms | 66.4 ms | 7,145 req/s | 3,312 ms |
+| queue_stress (1,000 @ 50, 3 ms jobs) | **postgres** | 8.4 ms | 19.4 ms | 51.7 ms | 4,991 req/s | 4,846 ms |
 
-2. Burst
-- Success rate: 100%
-- p50 ACK latency: 6.79 ms
-- p95 ACK latency: 72.60 ms
-- p99 ACK latency: 261.56 ms
-- ACK throughput: 5,872 req/s
-
-3. Queue Stress
-- Success rate: 100%
-- p50 ACK latency: 4.32 ms
-- p95 ACK latency: 24.59 ms
-- p99 ACK latency: 72.63 ms
-- ACK throughput: 6,915 req/s
-- Queue drain after dispatch: 3,289.81 ms (shows webhook ACK remains fast even with slower background workers)
+Takeaway: durability costs a few milliseconds at the median (about +2 to +6 ms) and roughly a third of peak throughput, and a single worker still clears 2,000 stored jobs in under a second. These are single-machine numbers with client and server on one laptop, not a production load test.
 
 ## Resume Bullet Ideas (Metric-Backed)
 - Built a durable Postgres job queue (SKIP LOCKED claims, exponential-backoff retries, dead-letter view, crash recovery) and an idempotent webhook worker; concurrency tests against real Postgres caught and fixed two race conditions that could have double-processed messages.
 - Added full-text retrieval over a business knowledge base and an eval set to measure it: recall@3 97%, and answer coverage in an over-budget prompt rose from 53% to 100%.
 - Shipped a public demo mode (one-click sign-in, simulated DMs through the real signed-webhook pipeline, scheduled resets) with Playwright end-to-end tests on desktop and phone in CI.
 - Built an Instagram DM auto-response backend with Fastify, Prisma, PostgreSQL, and OpenAI, including secure webhook verification and policy-based automation controls.
-- Designed an async queue-based webhook pipeline that maintained 100% ACK success in load tests, with p50 latency of 4.5-6.8 ms across 500-2000 request scenarios.
-- Scaled webhook intake to 5.9k req/s under burst traffic (2,000 requests @ 100 concurrency) while preserving idempotent processing and delivery observability.
+- Designed a durable, Postgres-backed webhook pipeline that kept 100% acknowledgement success in load tests, with a p50 of 7-14 ms and up to ~5k req/s while persisting every job before acknowledging.
+- Handled bursts of 2,000 signed webhooks at 100 concurrency (3.8k req/s) with every job processed exactly once, draining the stored backlog in under a second.
 - Implemented rule-first intent handling with LLM fallback and schema validation, plus guardrails for confidence, human approval, and segment-specific policies.
 - Added operational admin tooling for contact segmentation, policy tuning, and manual message dispatch to support safe human-in-the-loop workflows.

@@ -1,9 +1,11 @@
 {
-  "generatedAt": "2026-02-21T22:15:24.590Z",
+  "generatedAt": "2026-12-15T03:32:08.944Z",
   "preset": "resume",
+  "queue": "memory",
   "results": [
     {
       "name": "baseline",
+      "queue": "memory",
       "requests": 500,
       "concurrency": 25,
       "queueConcurrency": 1,
@@ -12,22 +14,23 @@
       "failures": 0,
       "successRate": 1,
       "ackLatencyMs": {
-        "min": 1.3126660000000356,
-        "p50": 4.519228999999939,
-        "p95": 33.548970499999946,
-        "p99": 58.00016134000001,
-        "max": 68.520917,
-        "avg": 7.368877267999998
+        "min": 1.7440839999999866,
+        "p50": 5.048770500000018,
+        "p95": 29.71569134999996,
+        "p99": 46.030528659999966,
+        "max": 55.58612500000004,
+        "avg": 7.069144499999998
       },
-      "dispatchDurationMs": 167.04649999999998,
-      "totalDurationMs": 167.103542,
-      "queueDrainAfterDispatchMs": 0.05704200000002402,
-      "ackThroughputRps": 2993.1785460934534,
+      "dispatchDurationMs": 153.28699999999998,
+      "totalDurationMs": 153.34162500000002,
+      "queueDrainAfterDispatchMs": 0.05462500000004411,
+      "ackThroughputRps": 3261.855212770816,
       "fullyProcessed": true,
       "processedJobs": 500
     },
     {
       "name": "burst",
+      "queue": "memory",
       "requests": 2000,
       "concurrency": 100,
       "queueConcurrency": 1,
@@ -36,22 +39,23 @@
       "failures": 0,
       "successRate": 1,
       "ackLatencyMs": {
-        "min": 0.7372080000000096,
-        "p50": 6.789770999999973,
-        "p95": 72.60206074999986,
-        "p99": 261.56105291000006,
-        "max": 298.61362499999996,
-        "avg": 16.646298249000004
+        "min": 0.6292080000000055,
+        "p50": 8.332791500000042,
+        "p95": 59.80615979999995,
+        "p99": 291.77286749999996,
+        "max": 333.447417,
+        "avg": 17.926992704
       },
-      "dispatchDurationMs": 340.6175830000001,
-      "totalDurationMs": 340.6209580000001,
-      "queueDrainAfterDispatchMs": 0.003375000000005457,
-      "ackThroughputRps": 5871.68748713715,
+      "dispatchDurationMs": 363.25708299999997,
+      "totalDurationMs": 363.25975000000005,
+      "queueDrainAfterDispatchMs": 0.0026670000000876826,
+      "ackThroughputRps": 5505.742609291393,
       "fullyProcessed": true,
       "processedJobs": 2000
     },
     {
       "name": "queue_stress",
+      "queue": "memory",
       "requests": 1000,
       "concurrency": 50,
       "queueConcurrency": 1,
@@ -60,17 +64,17 @@
       "failures": 0,
       "successRate": 1,
       "ackLatencyMs": {
-        "min": 0.38170800000000327,
-        "p50": 4.3214585000000625,
-        "p95": 24.59307289999999,
-        "p99": 72.63471834,
-        "max": 82.631125,
-        "avg": 7.123789246999996
+        "min": 0.487166000000002,
+        "p50": 4.194271000000015,
+        "p95": 22.13205384999999,
+        "p99": 66.39482124999996,
+        "max": 73.97566699999993,
+        "avg": 6.890208577
       },
-      "dispatchDurationMs": 144.614375,
-      "totalDurationMs": 3434.421417,
-      "queueDrainAfterDispatchMs": 3289.8070420000004,
-      "ackThroughputRps": 6914.941892878907,
+      "dispatchDurationMs": 139.9547920000001,
+      "totalDurationMs": 3452.1710420000004,
+      "queueDrainAfterDispatchMs": 3312.2162500000004,
+      "ackThroughputRps": 7145.1644185216555,
       "fullyProcessed": true,
       "processedJobs": 1000
     }
