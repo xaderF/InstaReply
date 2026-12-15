@@ -1,3 +1,4 @@
+import { metrics } from "../observability/metrics";
 import {
   DraftSource,
   DraftStatus,
@@ -76,9 +77,13 @@ export async function sendDraft(
 
   // 3. Send.
   let send: Awaited<ReturnType<IgService["sendMessage"]>>;
+  const timer = metrics.instagramSendDuration.startTimer();
   try {
     send = await deps.ig.sendMessage(draft.message.senderIgId, text);
+    timer();
+    metrics.replies.inc({ mode: opts.mode, result: "sent" });
   } catch (error) {
+    metrics.replies.inc({ mode: opts.mode, result: "failed" });
     deps.logger.error({ error, draftId, mode: opts.mode }, "Reply send failed");
     await deps.prisma.$transaction([
       deps.prisma.replyDraft.update({

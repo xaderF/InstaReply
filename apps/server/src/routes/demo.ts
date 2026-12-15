@@ -39,7 +39,7 @@ export function registerDemoRoutes(
     async (request) => {
       limiter.check(request.ip);
       const result = await simulateIncomingDm(
-        { prisma: deps.prisma, app: fastify, appSecret: deps.env.appSecret },
+        { prisma: deps.prisma, app: fastify, appSecret: deps.env.appSecret, requestId: request.id },
         request.body
       );
       return { ok: true as const, ...result };

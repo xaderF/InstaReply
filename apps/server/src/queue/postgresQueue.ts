@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import type { FastifyBaseLogger } from "fastify";
+import { metrics } from "../observability/metrics";
 import { toErrorMessage } from "../utils/errors";
 import {
   DEFAULT_MAX_ATTEMPTS,
@@ -170,14 +171,18 @@ export class PostgresJobQueue implements JobQueue {
     const handler = this.handlers?.[job.name as JobName] as
       | ((payload: unknown, context: { attempt: number; maxAttempts: number }) => Promise<void>)
       | undefined;
+    const timer = metrics.jobDuration.startTimer({ name: job.name });
     try {
       if (!handler) throw new Error(`No handler for job "${job.name}"`);
       await handler(job.payload, { attempt: job.attempts, maxAttempts: job.maxAttempts });
+      timer();
+      metrics.jobs.inc({ name: job.name, outcome: "done" });
       await this.prisma.job.update({
         where: { id: job.id },
         data: { status: "DONE", lockedAt: null, finishedAt: this.now(), lastError: null }
       });
     } catch (error) {
+      timer();
       await this.fail(job, error).catch((updateError: unknown) =>
         this.logger.error({ error: updateError, jobId: job.id }, "Couldn't record job failure")
       );
@@ -199,6 +204,7 @@ export class PostgresJobQueue implements JobQueue {
             runAt: new Date(now.getTime() + retryDelayMs(job.attempts))
           }
     });
+    metrics.jobs.inc({ name: job.name, outcome: dead ? "dead" : "retry" });
     const log = { jobId: job.id, name: job.name, attempt: job.attempts, error: message };
     if (dead) this.logger.error(log, "Job failed for the last time; marked DEAD");
     else this.logger.warn(log, "Job failed; will retry");

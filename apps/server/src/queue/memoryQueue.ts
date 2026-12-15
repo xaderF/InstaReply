@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from "fastify";
+import { metrics } from "../observability/metrics";
 import { toErrorMessage } from "../utils/errors";
 import { InMemoryQueue } from "./inMemoryQueue";
 import {
@@ -34,7 +35,9 @@ export class MemoryJobQueue implements JobQueue {
       concurrency: 1,
       onError: (error, entry) => {
         const log = { name: entry.name, attempt: entry.attempt, error: toErrorMessage(error) };
-        if (!retries || entry.attempt >= entry.maxAttempts) {
+        const dead = !retries || entry.attempt >= entry.maxAttempts;
+        metrics.jobs.inc({ name: entry.name, outcome: dead ? "dead" : "retry" });
+        if (dead) {
           this.logger.error(log, "Job failed for the last time");
           return;
         }
@@ -81,7 +84,13 @@ export class MemoryJobQueue implements JobQueue {
         | ((payload: unknown, context: { attempt: number; maxAttempts: number }) => Promise<void>)
         | undefined;
       if (!handler) throw new Error(`No handler for job "${entry.name}"`);
-      await handler(entry.payload, { attempt: entry.attempt, maxAttempts: entry.maxAttempts });
+      const timer = metrics.jobDuration.startTimer({ name: entry.name });
+      try {
+        await handler(entry.payload, { attempt: entry.attempt, maxAttempts: entry.maxAttempts });
+      } finally {
+        timer();
+      }
+      metrics.jobs.inc({ name: entry.name, outcome: "done" });
     });
   }
 

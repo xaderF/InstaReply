@@ -102,7 +102,9 @@ export class Histogram implements Metric {
     const lines = [`# HELP ${this.name} ${this.help}`, `# TYPE ${this.name} histogram`];
     for (const { labels, counts, sum, count } of this.values.values()) {
       this.buckets.forEach((bound, index) => {
-        lines.push(`${this.name}_bucket${formatLabels(labels, { le: String(bound) })} ${counts[index]}`);
+        lines.push(
+          `${this.name}_bucket${formatLabels(labels, { le: String(bound) })} ${counts[index]}`
+        );
       });
       lines.push(`${this.name}_bucket${formatLabels(labels, { le: "+Inf" })} ${count}`);
       lines.push(`${this.name}_sum${formatLabels(labels)} ${sum}`);

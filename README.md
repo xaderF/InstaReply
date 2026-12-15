@@ -65,6 +65,7 @@ flowchart LR
 - **Safe sending:** one module sends replies; it claims a draft atomically so two clicks can't send twice, and it enforces Meta's 24-hour reply window
 - **Approval inbox and conversations:** edit/send, regenerate or reject drafts with optimistic updates and rollback; a full conversation view with manual replies; keyboard shortcuts; every "held" reason links to the setting that caused it
 - **Live updates** over Server-Sent Events
+- **Observability:** every request gets an ID (or keeps a valid incoming `x-request-id`) that travels with the message into its background job, so one `grep` shows a DM's whole path from webhook to reply. `GET /metrics` serves Prometheus metrics (HTTP latency, webhook results, job outcomes and queue depth, auto-sent vs held drafts, Instagram send latency, AI calls, latency and tokens) from a small built-in registry
 - **Analytics in SQL:** automation rate, reply-time percentiles, draft sources, AI token usage and cost, time-zone-correct daily buckets
 - **Security:** password-protected console with signed httpOnly cookies and deny-by-default routing, login rate limiting, AES-256-GCM encryption for stored access tokens, Meta OAuth with a CSRF-safe `state`, strict Content-Security-Policy
 - **Demo mode** that is safe to put on the internet: one-click sign-in, Instagram sends stubbed out, account settings locked, a rate-limited simulator, scheduled data resets
@@ -80,9 +81,9 @@ flowchart LR
 
 ## Verified status (December 14, 2026)
 
-- `npm run test` -> 111/111 server unit tests
+- `npm run test` -> 118/118 server unit tests
 - `npm run test:web` -> 71/71 console tests (Vitest + Testing Library)
-- `npm run test:integration` -> 100/100 against a real Postgres: simultaneous sends of one draft (exactly one goes out), the same message processed twice at once or after a crash (one reply), two queue workers sharing the job table (every job runs once), retries and dead-lettering, token renewal, the retrieval eval, live events over a real HTTP stream, analytics with exact numbers and time-zone edge cases, conversation paging and search, the demo simulator through the full pipeline
+- `npm run test:integration` -> 101/101 against a real Postgres: simultaneous sends of one draft (exactly one goes out), the same message processed twice at once or after a crash (one reply), two queue workers sharing the job table (every job runs once), retries and dead-lettering, token renewal, the retrieval eval, live events over a real HTTP stream, analytics with exact numbers and time-zone edge cases, conversation paging and search, the demo simulator through the full pipeline
 - `npm run test:e2e` -> 10/10 Playwright tests against the built app in demo mode (desktop and phone): simulated DMs auto-sent and held, editing and sending from a conversation, keyboard shortcuts, demo lockdown, no sideways scrolling or console errors on any page
 - `npm run typecheck`, `npm run lint`, `npm run format:check` and `npm run build` -> pass
 - CI runs all of the above on every push and pull request
@@ -121,6 +122,7 @@ Set these values:
 | `LLM_PROVIDER` | no | `openai` (default), `anthropic`, or `none` (no AI calls: rules answer, everything else waits for review) |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | if `openai` | Default model `gpt-4.1-mini` |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | if `anthropic` | Default model `claude-opus-5-5` |
+| `METRICS_TOKEN` | no | Bearer token for a scraper to read `GET /metrics` (signed-in sessions can always open it) |
 | `QUEUE_DRIVER` | no | `postgres` (default): durable jobs with retries. `memory`: lost on restart, for tests |
 | `DEMO_MODE` | no | `true` for a public demo: one-click sign-in, simulated DMs, nothing sent to Instagram, account settings locked |
 | `DEMO_RESET_HOURS` | no | In demo mode, reload the demo data this often (default `6`; `0` = never) |
@@ -289,6 +291,7 @@ Public (no login):
 
 - `GET /docs` - API docs
 - `GET /health` - liveness + database check (503 when the database is down)
+- `GET /metrics` - Prometheus metrics; needs a session or `Authorization: Bearer $METRICS_TOKEN`
 - `GET /login`, `POST /login`
 - `POST /login/demo` - one-click sign-in (demo mode only; 404 otherwise)
 - `GET /webhook/instagram` - Meta subscription handshake
@@ -372,6 +375,7 @@ apps/server/src/
   config/env.ts               env validation (zod)
   db/prisma.ts
   plugins/auth.ts             login, sessions, route guard
+  observability/               request IDs, Prometheus metrics registry, GET /metrics
   plugins/securityHeaders.ts  nosniff, anti-framing, referrer policy, HSTS in production
   http/                       Zod schemas (shared with the frontend), typed errors, error handler, /docs
   queue/

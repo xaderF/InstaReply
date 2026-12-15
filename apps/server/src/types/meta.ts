@@ -37,4 +37,6 @@ export interface ParsedWebhookJob {
   isEcho: boolean;
   isFromSelfOrSystem: boolean;
   rawPayload: MetaWebhookPayload;
+  /** The webhook request's ID, so logs from the job can be matched to it. */
+  traceId?: string;
 }

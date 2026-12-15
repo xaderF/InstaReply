@@ -227,3 +227,41 @@ test("webhook answers 503 when the job can't be stored, so Meta retries it", asy
     await app.close();
   }
 });
+
+test("each queued message carries the webhook request's ID as its trace ID", async () => {
+  const appSecret = "webhook_secret";
+  const queued: ParsedWebhookJob[] = [];
+  const app = await buildApp({ enqueue: (job) => void queued.push(job) }, createEnv(appSecret));
+  try {
+    const body = JSON.stringify({
+      object: "instagram",
+      entry: [
+        {
+          id: "entry_1",
+          messaging: [
+            {
+              sender: { id: "user_1" },
+              recipient: { id: "biz_1" },
+              timestamp: Date.now(),
+              message: { mid: "mid_trace", text: "hello" }
+            }
+          ]
+        }
+      ]
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhook/instagram",
+      headers: {
+        "content-type": "application/json",
+        "x-hub-signature-256": sign(body, appSecret)
+      },
+      payload: body
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(queued.length, 1);
+    assert.ok(queued[0].traceId, "trace ID set");
+  } finally {
+    await app.close();
+  }
+});

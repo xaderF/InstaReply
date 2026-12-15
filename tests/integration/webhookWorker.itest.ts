@@ -357,3 +357,41 @@ test("the same message processed twice at once gets one message and one draft", 
   assert.equal(await prisma.replyDraft.count(), 1);
   assert.equal(sent.length, 1);
 });
+
+test("the worker's logs carry the webhook's trace ID, and drafts are counted", async () => {
+  const { metrics } = await import("../../apps/server/src/observability/metrics");
+  const bindings: Array<Record<string, unknown>> = [];
+  const lines: Array<Record<string, unknown>> = [];
+  const logger = {
+    info: (obj: Record<string, unknown>) => lines.push(obj),
+    warn: (obj: Record<string, unknown>) => lines.push(obj),
+    error: (obj: Record<string, unknown>) => lines.push(obj),
+    child(binding: Record<string, unknown>) {
+      bindings.push(binding);
+      return logger;
+    }
+  };
+  await prisma.contact.create({ data: { senderIgId: "vip", segment: ContactSegment.VIP } });
+  const worker = createWebhookWorker({
+    env: createTestEnv(),
+    logger: logger as never,
+    prisma,
+    rules: new DbRulesService(prisma),
+    llm: {
+      generateDraft: async () => ({
+        intent: "general_question",
+        confidence: 0.9,
+        reply: "r",
+        needs_human_approval: false
+      })
+    },
+    ig: { sendMessage: async () => ({ messageId: "out", latencyMs: 1 }) }
+  });
+  const before = metrics.drafts.get({ source: "RULE", decision: "held" });
+
+  const incoming = job({ senderId: "vip", threadId: "t_vip", traceId: "req-abc" });
+  await worker(incoming);
+
+  assert.deepEqual(bindings[0], { traceId: "req-abc", igMessageId: incoming.messageId });
+  assert.equal(metrics.drafts.get({ source: "RULE", decision: "held" }), before + 1);
+});

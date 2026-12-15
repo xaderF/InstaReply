@@ -278,6 +278,7 @@ function createBenchmarkEnv(appSecret: string): Env {
     demoMode: false,
     demoResetHours: 0,
     queueDriver: "memory",
+    metricsToken: "",
     port: 0,
     databaseUrl: "postgresql://benchmark:benchmark@localhost:5432/benchmark",
     appSecret,
