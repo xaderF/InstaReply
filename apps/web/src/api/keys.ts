@@ -4,10 +4,17 @@ import type { DraftStatus } from "./types";
 export const queryKeys = {
   consoleState: ["console-state"] as const,
   draftsRoot: ["drafts"] as const,
-  drafts: (status: DraftStatus | undefined) => ["drafts", status ?? "ALL"] as const,
+  drafts: (status: DraftStatus | undefined, threadId?: string) =>
+    ["drafts", status ?? "ALL", threadId ?? "ALL_THREADS"] as const,
   draftCounts: ["draft-counts"] as const,
+  jobs: ["jobs"] as const,
   threadsRoot: ["thread"] as const,
   thread: (threadId: string) => ["thread", threadId] as const,
+  contactsRoot: ["contacts"] as const,
+  contacts: (search: string, segment: string) => ["contacts", search, segment] as const,
+  conversationsRoot: ["conversations"] as const,
+  conversations: (search: string) => ["conversations", "list", search] as const,
+  conversation: (threadId: string) => ["conversations", "one", threadId] as const,
   knowledge: ["knowledge"] as const,
   businessProfile: ["business-profile"] as const,
   rules: ["rules"] as const,

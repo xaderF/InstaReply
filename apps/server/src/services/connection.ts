@@ -15,6 +15,7 @@ export function toConnectionView(connection: InstagramConnection): ConnectionVie
     scope: connection.scope,
     lastError: connection.lastError,
     connectedAt: connection.connectedAt?.toISOString() ?? null,
+    tokenExpiresAt: connection.tokenExpiresAt?.toISOString() ?? null,
     updatedAt: connection.updatedAt.toISOString(),
     hasAccessToken: Boolean(connection.accessToken)
   };
@@ -46,6 +47,8 @@ export async function upsertConnectedInstagramConnection(
     pageName?: string | null;
     scope?: string | null;
     tokenType?: string | null;
+    /** When the token stops working, if Meta said. */
+    tokenExpiresAt?: Date | null;
   }
 ): Promise<InstagramConnection> {
   const record = await getOrCreateInstagramConnection(prisma);
@@ -60,6 +63,7 @@ export async function upsertConnectedInstagramConnection(
       pageName: input.pageName ?? null,
       scope: input.scope ?? null,
       tokenType: input.tokenType ?? null,
+      tokenExpiresAt: input.tokenExpiresAt ?? null,
       connectedAt: new Date(),
       lastError: null
     }
@@ -120,13 +124,33 @@ export async function markInstagramConnectionError(
 ): Promise<InstagramConnection> {
   const record = await getOrCreateInstagramConnection(prisma);
 
-  return prisma.instagramConnection.update({
+  const updated = await prisma.instagramConnection.update({
     where: { id: record.id },
     data: {
       status: ConnectionStatus.ERROR,
       lastError: message
     }
   });
+  events.emit("connection.updated", { status: updated.status });
+  return updated;
+}
+
+/** Saves a renewed access token for the connected account. */
+export async function saveRefreshedToken(
+  prisma: PrismaClient,
+  encryptionKey: Buffer,
+  connectionId: string,
+  token: { accessToken: string; expiresAt: Date | null }
+): Promise<void> {
+  await prisma.instagramConnection.update({
+    where: { id: connectionId },
+    data: {
+      accessToken: encryptSecret(token.accessToken, encryptionKey),
+      tokenExpiresAt: token.expiresAt,
+      lastError: null
+    }
+  });
+  events.emit("connection.updated", { status: ConnectionStatus.CONNECTED });
 }
 
 export async function disconnectInstagramConnection(

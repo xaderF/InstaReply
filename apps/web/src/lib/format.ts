@@ -106,3 +106,10 @@ export function shortDay(day: string): string {
     timeZone: "UTC"
   });
 }
+
+/** Meta allows a standard reply until 24 hours after the customer's last message. */
+export const REPLY_WINDOW_MS = 24 * HOUR;
+
+export function replyWindowExpiresAt(lastInboundAt: string): string {
+  return new Date(new Date(lastInboundAt).getTime() + REPLY_WINDOW_MS).toISOString();
+}

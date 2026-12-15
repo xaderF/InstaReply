@@ -21,3 +21,25 @@
   padding: var(--space-7);
   color: var(--text-muted);
 }
+
+.shortcuts {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.shortcuts kbd {
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+
+@media (max-width: 860px) {
+  .shortcuts {
+    display: none;
+  }
+}

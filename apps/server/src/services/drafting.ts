@@ -65,7 +65,7 @@ export async function generateReply(
   // Rules only look at the latest message; the LLM gets the conversation and the business facts.
   const [history, context] = await Promise.all([
     request.loadHistory(),
-    deps.knowledge?.getContext()
+    deps.knowledge?.getContext(text)
   ]);
   const llmDraft = await deps.llm.generateDraft({
     latestMessage: text,

@@ -122,8 +122,11 @@ export function KnowledgePage() {
                               <div className={styles.entryTitle}>
                                 {entry.title}
                                 {entry.enabled && !entry.inPrompt && (
-                                  <Badge tone="warning" title="Enabled, but past the prompt budget">
-                                    Doesn't fit
+                                  <Badge
+                                    tone="info"
+                                    title="Past the prompt budget: included only in replies to messages it's relevant to"
+                                  >
+                                    When relevant
                                   </Badge>
                                 )}
                               </div>
@@ -182,8 +185,9 @@ function BudgetCard({
       <Meter value={usedChars} max={budgetChars} label="Prompt budget used" />
       {omitted > 0 && (
         <p className={styles.budgetWarning}>
-          {omitted} enabled {omitted === 1 ? "fact doesn't" : "facts don't"} fit and won't be used.
-          Shorten or turn off others to make room.
+          {omitted} enabled {omitted === 1 ? "fact doesn't" : "facts don't"} fit in every reply. For
+          each message, search picks the most relevant facts first, so they're still used when a
+          customer asks about them.
         </p>
       )}
     </div>

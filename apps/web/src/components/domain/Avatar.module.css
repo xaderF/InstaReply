@@ -7,3 +7,8 @@
   font-weight: 700;
   font-size: var(--text-sm);
 }
+
+img.avatar {
+  object-fit: cover;
+  background: var(--surface-muted);
+}

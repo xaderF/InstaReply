@@ -18,13 +18,14 @@ export const PAGE_SIZE = 20;
 
 type DraftPages = InfiniteData<DraftListResponse, string | null>;
 
-export function useDrafts(status: DraftStatus | undefined) {
+export function useDrafts(status: DraftStatus | undefined, threadId?: string) {
   const refetchInterval = usePollInterval(INBOX_POLL_MS);
   return useInfiniteQuery({
-    queryKey: queryKeys.drafts(status),
+    queryKey: queryKeys.drafts(status, threadId),
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
       if (status) params.set("status", status);
+      if (threadId) params.set("threadId", threadId);
       if (pageParam) params.set("cursor", pageParam);
       return api<DraftListResponse>(`/api/drafts?${params}`, { signal });
     },
@@ -92,11 +93,13 @@ function removeOptimistically(client: QueryClient, draft: DraftView): void {
   });
 }
 
-function refetchInbox(client: QueryClient): Promise<unknown> {
+export function refetchInbox(client: QueryClient): Promise<unknown> {
   return Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.draftsRoot }),
     client.invalidateQueries({ queryKey: queryKeys.draftCounts }),
-    client.invalidateQueries({ queryKey: queryKeys.consoleState })
+    client.invalidateQueries({ queryKey: queryKeys.consoleState }),
+    client.invalidateQueries({ queryKey: queryKeys.threadsRoot }),
+    client.invalidateQueries({ queryKey: queryKeys.conversationsRoot })
   ]);
 }
 
@@ -105,11 +108,22 @@ function refetchInbox(client: QueryClient): Promise<unknown> {
 export type DraftActionResult = "done" | "already-handled";
 
 /**
+ * What to tell the person when an action finishes. These run from the mutation itself, not
+ * from `mutate(…, callbacks)`: the card removes itself optimistically, and TanStack Query
+ * skips per-call callbacks once the component that called `mutate` has unmounted.
+ */
+export type DraftActionCallbacks<TInput> = {
+  onSuccess?: (result: DraftActionResult, input: TInput) => void;
+  onError?: (error: Error, input: TInput) => void;
+};
+
+/**
  * Send and Reject remove the card right away and put it back if the request fails. A 409
  * means someone else (another tab, a retry) handled it first, so the card stays gone.
  */
 function useOptimisticDraftAction<TInput extends { draft: DraftView }>(
-  request: (input: TInput) => Promise<unknown>
+  request: (input: TInput) => Promise<unknown>,
+  callbacks: DraftActionCallbacks<TInput> = {}
 ) {
   const client = useQueryClient();
   return useMutation<DraftActionResult, Error, TInput, Snapshot>({
@@ -127,27 +141,41 @@ function useOptimisticDraftAction<TInput extends { draft: DraftView }>(
       removeOptimistically(client, draft);
       return saved;
     },
-    onError: (_error, _input, saved) => {
+    onSuccess: (result, input) => callbacks.onSuccess?.(result, input),
+    onError: (error, input, saved) => {
       if (saved) restore(client, saved);
+      callbacks.onError?.(error, input);
     },
     onSettled: () => refetchInbox(client)
   });
 }
 
-export function useApproveDraft() {
-  return useOptimisticDraftAction(({ draft, text }: { draft: DraftView; text?: string }) =>
-    post<DraftView>(`/api/drafts/${draft.id}/approve`, text === undefined ? {} : { text })
+type ApproveInput = { draft: DraftView; text?: string };
+type RejectInput = { draft: DraftView; reason?: string };
+
+export function useApproveDraft(callbacks?: DraftActionCallbacks<ApproveInput>) {
+  return useOptimisticDraftAction(
+    ({ draft, text }: ApproveInput) =>
+      post<DraftView>(`/api/drafts/${draft.id}/approve`, text === undefined ? {} : { text }),
+    callbacks
   );
 }
 
-export function useRejectDraft() {
-  return useOptimisticDraftAction(({ draft, reason }: { draft: DraftView; reason?: string }) =>
-    post<DraftView>(`/api/drafts/${draft.id}/reject`, reason ? { reason } : {})
+export function useRejectDraft(callbacks?: DraftActionCallbacks<RejectInput>) {
+  return useOptimisticDraftAction(
+    ({ draft, reason }: RejectInput) =>
+      post<DraftView>(`/api/drafts/${draft.id}/reject`, reason ? { reason } : {}),
+    callbacks
   );
 }
 
-/** Not optimistic: the new text comes from the server. The card shows a spinner meanwhile. */
-export function useRegenerateDraft() {
+/**
+ * Not optimistic: the new text comes from the server. The card shows a spinner meanwhile.
+ * (The card remounts with the new text, so callbacks run from here too.)
+ */
+export function useRegenerateDraft(
+  callbacks: { onSuccess?: () => void; onError?: (error: Error) => void } = {}
+) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (draft: DraftView) => post<DraftView>(`/api/drafts/${draft.id}/regenerate`),
@@ -156,7 +184,11 @@ export function useRegenerateDraft() {
         items.map((item) => (item.id === updated.id ? updated : item))
       );
       void client.invalidateQueries({ queryKey: queryKeys.draftCounts });
+      callbacks.onSuccess?.();
     },
-    onError: () => refetchInbox(client)
+    onError: (error) => {
+      void refetchInbox(client);
+      callbacks.onError?.(error);
+    }
   });
 }

@@ -31,6 +31,7 @@ type ConnectionRecord = {
   tokenType: string | null;
   scope: string | null;
   lastError: string | null;
+  tokenExpiresAt: Date | null;
   connectedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -63,6 +64,7 @@ function createPrismaMock() {
     tokenType: null,
     scope: null,
     lastError: null,
+    tokenExpiresAt: null,
     connectedAt: null,
     createdAt: new Date(),
     updatedAt: new Date()
@@ -81,10 +83,31 @@ function createPrismaMock() {
     needsHumanApproval: false,
     receivedAt: new Date()
   });
-  const contacts = new Map<string, { senderIgId: string; segment: ContactSegment }>();
+  const contacts = new Map<
+    string,
+    {
+      senderIgId: string;
+      segment: ContactSegment;
+      username: string | null;
+      name: string | null;
+      profilePicUrl: string | null;
+    }
+  >();
   const deliveryLogs: Array<{ messageId: string; status: string; error?: string | null }> = [];
 
   const prisma = {
+    // loadConsoleStats: one row of counts.
+    $queryRaw: async () => [
+      {
+        customers: 1,
+        messages: messages.size,
+        knowledgeEntries: 0,
+        FRIEND: 0,
+        KNOWN: 0,
+        STRANGER: contacts.size,
+        VIP: 0
+      }
+    ],
     instagramConnection: {
       findFirst: async (): Promise<ConnectionRecord | null> => connection,
       create: async (): Promise<ConnectionRecord> => connection,
@@ -117,7 +140,13 @@ function createPrismaMock() {
         where: { senderIgId: string };
         update: { segment: ContactSegment };
       }) => {
-        const record = { senderIgId: where.senderIgId, segment: update.segment };
+        const record = {
+          senderIgId: where.senderIgId,
+          segment: update.segment,
+          username: null,
+          name: null,
+          profilePicUrl: null
+        };
         contacts.set(where.senderIgId, record);
         return record;
       }
@@ -233,9 +262,12 @@ test("GET /api/app/state returns console data without the access token", async (
     assert.equal(payload.connection.accessToken, undefined);
     assert.equal(payload.connection.hasAccessToken, true);
     assert.ok(Array.isArray(payload.policies));
-    assert.ok(Array.isArray(payload.contacts));
-    assert.ok(Array.isArray(payload.messages));
-    assert.ok(Array.isArray(payload.accountSummaries));
+    assert.equal(payload.stats.customers, 1);
+    assert.equal(payload.stats.messages, 1);
+    assert.deepEqual(payload.stats.segmentCounts, { FRIEND: 0, KNOWN: 0, STRANGER: 0, VIP: 0 });
+    // The old sampled lists are gone: pages use /api/contacts and /api/conversations.
+    assert.equal(payload.contacts, undefined);
+    assert.equal(payload.accountSummaries, undefined);
     assert.ok(payload.oauth);
   } finally {
     await app.close();
@@ -429,18 +461,20 @@ test("GET /oauth/meta/callback exchanges the code and stores the account with an
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input);
     requested.push(url);
-    const body = url.includes("/oauth/access_token")
-      ? { access_token: "long_lived_token", token_type: "bearer", scope: "pages_show_list" }
-      : {
-          data: [
-            { id: "page_without_ig", name: "Other Page" },
-            {
-              id: "page_1",
-              name: "Demo Shop",
-              instagram_business_account: { id: "ig_biz_999", username: "demoshop" }
-            }
-          ]
-        };
+    const body = url.includes("grant_type=fb_exchange_token")
+      ? { access_token: "long_lived_token", token_type: "bearer", expires_in: 5_184_000 }
+      : url.includes("/oauth/access_token")
+        ? { access_token: "short_lived_token", token_type: "bearer", scope: "pages_show_list" }
+        : {
+            data: [
+              { id: "page_without_ig", name: "Other Page" },
+              {
+                id: "page_1",
+                name: "Demo Shop",
+                instagram_business_account: { id: "ig_biz_999", username: "demoshop" }
+              }
+            ]
+          };
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { "content-type": "application/json" }
@@ -458,7 +492,12 @@ test("GET /oauth/meta/callback exchanges the code and stores the account with an
     assert.match(String(response.headers.location), /Instagram%20connected%20successfully/);
     assert.ok(requested[0].startsWith("https://graph.facebook.com/v26.0/oauth/access_token?"));
     assert.match(requested[0], /code=auth_code/);
-    assert.ok(requested[1].startsWith("https://graph.facebook.com/v26.0/me/accounts?"));
+    // The hours-long token from the code is swapped for a ~60-day one before it's stored.
+    assert.match(
+      requested[1],
+      /grant_type=fb_exchange_token&.*fb_exchange_token=short_lived_token/
+    );
+    assert.ok(requested[2].startsWith("https://graph.facebook.com/v26.0/me/accounts?"));
 
     assert.equal(db.connection.status, ConnectionStatus.CONNECTED);
     assert.equal(db.connection.igBusinessAccountId, "ig_biz_999");
@@ -467,6 +506,9 @@ test("GET /oauth/meta/callback exchanges the code and stores the account with an
       decryptSecret(String(db.connection.accessToken), env.tokenEncryptionKey),
       "long_lived_token"
     );
+    assert.equal(db.connection.scope, "pages_show_list");
+    const daysLeft = (Number(db.connection.tokenExpiresAt) - Date.now()) / 86_400_000;
+    assert.ok(daysLeft > 59.9 && daysLeft <= 60, `expires in ${daysLeft} days`);
   } finally {
     globalThis.fetch = originalFetch;
     await app.close();
@@ -498,6 +540,63 @@ test("GET /oauth/meta/callback records an error when no Instagram account is lin
     assert.match(String(db.connection.lastError), /no instagram_business_account/);
   } finally {
     globalThis.fetch = originalFetch;
+    await app.close();
+  }
+});
+
+// ---- demo mode ----
+
+test("GET /api/app/state says whether this is a demo and whether simulating is allowed", async () => {
+  const cases = [
+    { env: createTestEnv(), demo: { enabled: false, simulator: true, resetHours: 0 } },
+    {
+      env: createTestEnv({ isProduction: true }),
+      demo: { enabled: false, simulator: false, resetHours: 0 }
+    },
+    {
+      env: createTestEnv({ isProduction: true, demoMode: true, demoResetHours: 6 }),
+      demo: { enabled: true, simulator: true, resetHours: 6 }
+    }
+  ];
+  for (const { env, demo } of cases) {
+    const app = await buildApp(createPrismaMock().prisma, env);
+    try {
+      const payload = (await app.inject({ method: "GET", url: "/api/app/state" })).json();
+      assert.deepEqual(payload.demo, demo);
+    } finally {
+      await app.close();
+    }
+  }
+});
+
+test("demo mode locks the Instagram connection (manual, disconnect, OAuth)", async () => {
+  const db = createPrismaMock();
+  const env = createTestEnv({ demoMode: true, metaAppId: "app", metaAppSecret: "secret" });
+  const app = await buildApp(db.prisma, env);
+
+  try {
+    const manual = await app.inject({
+      method: "POST",
+      url: "/api/app/connection/manual",
+      payload: { accessToken: "token", igBusinessAccountId: "ig" }
+    });
+    assert.equal(manual.statusCode, 403);
+    assert.equal(manual.json().error.code, "forbidden");
+    assert.equal(db.connection.accessToken, null, "nothing stored");
+
+    const disconnect = await app.inject({
+      method: "POST",
+      url: "/api/app/connection/disconnect"
+    });
+    assert.equal(disconnect.statusCode, 403);
+
+    const oauth = await app.inject({ method: "GET", url: "/oauth/meta/start" });
+    assert.equal(oauth.statusCode, 302);
+    assert.match(String(oauth.headers.location), /^\/app\/connection\?notice=.*demo/);
+
+    const state = (await app.inject({ method: "GET", url: "/api/app/state" })).json();
+    assert.equal(state.oauth.ready, false);
+  } finally {
     await app.close();
   }
 });

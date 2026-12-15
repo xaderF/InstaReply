@@ -10,6 +10,7 @@
 
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
@@ -17,7 +18,7 @@
 .who {
   display: grid;
   flex: 1;
-  min-width: 0;
+  min-width: 140px;
 }
 
 .nameRow {
@@ -122,4 +123,46 @@
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
+}
+
+.card:focus {
+  outline: none;
+}
+
+.card[data-active] {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 18%, transparent);
+}
+
+.fix {
+  color: inherit;
+  font-weight: 650;
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.open {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.compactHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.compactTitle {
+  font-weight: 650;
+}
+
+/* Inside a conversation the card is tighter, so its buttons stay in view. */
+.card[data-compact] {
+  gap: var(--space-3);
+  padding: var(--space-4);
 }

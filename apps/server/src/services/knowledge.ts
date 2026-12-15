@@ -1,9 +1,11 @@
 import { BusinessProfile, KnowledgeCategory, KnowledgeEntry, PrismaClient } from "@prisma/client";
+import { FullTextKnowledgeRetriever, type KnowledgeRetriever } from "./knowledgeSearch";
 import { neutralizeTags } from "./llmShared";
 
 /**
- * The business knowledge base (roadmap feature 3, phase A): the owner's facts go straight into
- * the prompt. A small business has a few dozen of them, so retrieval isn't needed yet.
+ * The business knowledge base: the owner's facts go into the prompt. While they all fit in the
+ * budget, every message gets the same context (which providers can cache). Past the budget, the
+ * facts most relevant to the message are picked first by full-text search (knowledgeSearch.ts).
  */
 
 /** Roughly 2,000 tokens: plenty for a few dozen facts, small enough to keep calls cheap. */
@@ -39,6 +41,8 @@ export type BusinessContext = {
   includedEntryIds: string[];
   /** Enabled entries that didn't fit in the budget. */
   omittedEntryIds: string[];
+  /** Entries search put first for this message (only when not everything fits). */
+  retrievedEntryIds?: string[];
 };
 
 const clean = (value: string | null | undefined) => neutralizeTags((value ?? "").trim());
@@ -47,7 +51,9 @@ const clean = (value: string | null | undefined) => neutralizeTags((value ?? "")
 export function buildBusinessContext(
   profile: ProfileFields | null,
   entries: EntryFields[],
-  budgetChars = KNOWLEDGE_BUDGET_CHARS
+  budgetChars = KNOWLEDGE_BUDGET_CHARS,
+  /** Entry IDs to fit first, most relevant first; the rest follow in the usual order. */
+  priorityIds: string[] = []
 ): BusinessContext {
   const profileLines = [
     profile?.name.trim() && `Business name: ${clean(profile.name)}`,
@@ -65,29 +71,48 @@ export function buildBusinessContext(
 
   if (profileLines.length > 0) add(profileLines.join("\n"));
 
-  const included: string[] = [];
-  const omitted: string[] = [];
   const enabled = entries.filter((entry) => entry.enabled);
-
-  for (const category of CATEGORY_ORDER) {
-    const inCategory = enabled
+  const byCategoryOrder = CATEGORY_ORDER.flatMap((category) =>
+    enabled
       .filter((entry) => entry.category === category)
-      .sort((a, b) => a.title.localeCompare(b.title));
-    let headingAdded = false;
+      .sort((a, b) => a.title.localeCompare(b.title))
+  );
+  const byId = new Map(enabled.map((entry) => [entry.id, entry]));
+  const prioritized = priorityIds
+    .map((id) => byId.get(id))
+    .filter((entry): entry is EntryFields => Boolean(entry));
+  const candidates = [...new Set([...prioritized, ...byCategoryOrder])];
 
+  // Choose what fits (priority first), then write it out grouped by category. Each entry's
+  // cost includes its category heading the first time that category appears, so the text
+  // written below is exactly as long as what was budgeted here.
+  const lineFor = (entry: EntryFields) => `- ${clean(entry.title)}: ${clean(entry.content)}`;
+  const headingFor = (category: KnowledgeCategory) => `\n## ${CATEGORY_HEADING[category]}`;
+  const chosen = new Set<string>();
+  const categoriesUsed = new Set<KnowledgeCategory>();
+  const omitted: string[] = [];
+  let planned = used;
+  for (const entry of candidates) {
+    const heading = categoriesUsed.has(entry.category) ? 0 : headingFor(entry.category).length + 1;
+    const cost = lineFor(entry).length + 1 + heading;
+    if (planned + cost > budgetChars) {
+      omitted.push(entry.id);
+      continue;
+    }
+    planned += cost;
+    chosen.add(entry.id);
+    categoriesUsed.add(entry.category);
+  }
+
+  const included: string[] = [];
+  for (const category of CATEGORY_ORDER) {
+    const inCategory = byCategoryOrder.filter(
+      (entry) => entry.category === category && chosen.has(entry.id)
+    );
+    if (inCategory.length === 0) continue;
+    add(headingFor(category));
     for (const entry of inCategory) {
-      const heading = `\n## ${CATEGORY_HEADING[category]}`;
-      const line = `- ${clean(entry.title)}: ${clean(entry.content)}`;
-      const cost = line.length + 1 + (headingAdded ? 0 : heading.length + 1);
-      if (used + cost > budgetChars) {
-        omitted.push(entry.id);
-        continue;
-      }
-      if (!headingAdded) {
-        add(heading);
-        headingAdded = true;
-      }
-      add(line);
+      add(lineFor(entry));
       included.push(entry.id);
     }
   }
@@ -103,23 +128,50 @@ export function buildBusinessContext(
 }
 
 export interface KnowledgeSource {
-  getContext(): Promise<BusinessContext>;
+  /**
+   * The business context for the prompt. With `message`, and more facts than fit, the facts
+   * most relevant to that message are chosen first.
+   */
+  getContext(message?: string): Promise<BusinessContext>;
 }
+
+/** How many search hits to put first. */
+const RETRIEVE_LIMIT = 12;
+
+type Loaded = { profile: ProfileFields | null; entries: EntryFields[]; full: BusinessContext };
 
 /** Reads the profile and entries from the database, cached until invalidate() is called. */
 export class KnowledgeService implements KnowledgeSource {
-  private cache: Promise<BusinessContext> | null = null;
+  private cache: Promise<Loaded> | null = null;
+  private readonly retriever: KnowledgeRetriever;
 
   constructor(
     private readonly prisma: PrismaClient,
-    private readonly budgetChars = KNOWLEDGE_BUDGET_CHARS
-  ) {}
+    private readonly budgetChars = KNOWLEDGE_BUDGET_CHARS,
+    retriever?: KnowledgeRetriever
+  ) {
+    this.retriever = retriever ?? new FullTextKnowledgeRetriever(prisma);
+  }
 
   invalidate(): void {
     this.cache = null;
   }
 
-  getContext(): Promise<BusinessContext> {
+  async getContext(message?: string): Promise<BusinessContext> {
+    const loaded = await this.loadCached();
+    // Everything fits: the same text for every message, so the provider's prompt cache hits.
+    if (!message?.trim() || loaded.full.omittedEntryIds.length === 0) return loaded.full;
+
+    const ranked = await this.retriever.rank(message, RETRIEVE_LIMIT);
+    if (ranked.length === 0) return loaded.full;
+    const priority = ranked.map((hit) => hit.id);
+    return {
+      ...buildBusinessContext(loaded.profile, loaded.entries, this.budgetChars, priority),
+      retrievedEntryIds: priority
+    };
+  }
+
+  private loadCached(): Promise<Loaded> {
     this.cache ??= this.load().catch((error: unknown) => {
       this.cache = null;
       throw error;
@@ -127,12 +179,12 @@ export class KnowledgeService implements KnowledgeSource {
     return this.cache;
   }
 
-  private async load(): Promise<BusinessContext> {
+  private async load(): Promise<Loaded> {
     const [profile, entries] = await Promise.all([
       this.prisma.businessProfile.findFirst(),
       this.prisma.knowledgeEntry.findMany({ where: { enabled: true } })
     ]);
-    return buildBusinessContext(profile, entries, this.budgetChars);
+    return { profile, entries, full: buildBusinessContext(profile, entries, this.budgetChars) };
   }
 }
 

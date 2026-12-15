@@ -7,7 +7,7 @@ import rawBody from "fastify-raw-body";
 import { Env } from "../../apps/server/src/config/env";
 import { createTestEnv } from "../helpers/env";
 import { InMemoryQueue } from "../../apps/server/src/queue/inMemoryQueue";
-import { registerWebhookRoutes } from "../../apps/server/src/routes/webhook";
+import { registerWebhookRoutes, type WebhookQueue } from "../../apps/server/src/routes/webhook";
 import { ParsedWebhookJob } from "../../apps/server/src/types/meta";
 
 function sign(rawBodyValue: string, appSecret: string): string {
@@ -19,10 +19,7 @@ function createEnv(appSecret: string): Env {
   return createTestEnv({ appSecret });
 }
 
-async function buildApp(
-  queue: InMemoryQueue<ParsedWebhookJob>,
-  env: Env
-): Promise<FastifyInstance> {
+async function buildApp(queue: WebhookQueue, env: Env): Promise<FastifyInstance> {
   const app = Fastify();
   await app.register(formbody);
   await app.register(rawBody, {
@@ -183,6 +180,49 @@ test("webhook verification rejects a wrong token or mode", async () => {
       assert.equal(response.statusCode, 403);
       assert.notEqual(response.body, "123");
     }
+  } finally {
+    await app.close();
+  }
+});
+
+test("webhook answers 503 when the job can't be stored, so Meta retries it", async () => {
+  const appSecret = "webhook_secret";
+  const app = await buildApp(
+    {
+      enqueue: async () => {
+        throw new Error("database unavailable");
+      }
+    },
+    createEnv(appSecret)
+  );
+  try {
+    const body = JSON.stringify({
+      object: "instagram",
+      entry: [
+        {
+          id: "entry_1",
+          messaging: [
+            {
+              sender: { id: "user_1" },
+              recipient: { id: "biz_1" },
+              timestamp: Date.now(),
+              message: { mid: "mid_1", text: "hello" }
+            }
+          ]
+        }
+      ]
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhook/instagram",
+      headers: {
+        "content-type": "application/json",
+        "x-hub-signature-256": sign(body, appSecret)
+      },
+      payload: body
+    });
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.json().error.code, "unavailable");
   } finally {
     await app.close();
   }

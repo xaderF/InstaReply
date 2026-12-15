@@ -1,7 +1,10 @@
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { useConsoleState, useSetContactSegment } from "../../api/console";
+import { useContacts } from "../../api/contacts";
 import type { ContactSegment } from "../../api/types";
 import { Avatar } from "../../components/domain/Avatar";
+import { SegmentSelect } from "../../components/domain/SegmentSelect";
 import { useToast } from "../../components/toast/ToastProvider";
 import {
   Button,
@@ -12,61 +15,52 @@ import {
   PageHeader,
   Spinner
 } from "../../components/ui";
+import { formatDateTime, timeAgo } from "../../lib/format";
 import { SEGMENT_DESCRIPTION, SEGMENT_LABEL, SEGMENTS } from "../../lib/labels";
+import { displayName } from "../../lib/people";
+import { useDebounced } from "../../lib/useDebounced";
+import { useNow } from "../../lib/useNow";
 import styles from "./ContactsPage.module.css";
 
-function SegmentSelect({
-  value,
-  onChange,
-  disabled,
-  label
-}: {
-  value: ContactSegment;
-  onChange: (segment: ContactSegment) => void;
-  disabled?: boolean;
-  label: string;
-}) {
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value as ContactSegment)}
-    >
-      {SEGMENTS.map((segment) => (
-        <option key={segment} value={segment}>
-          {SEGMENT_LABEL[segment]}
-        </option>
-      ))}
-    </select>
-  );
+function parseSegment(value: string | null): ContactSegment | "" {
+  return (SEGMENTS as readonly string[]).includes(value ?? "") ? (value as ContactSegment) : "";
 }
 
 export function ContactsPage() {
+  const [params, setParams] = useSearchParams();
+  const segmentFilter = parseSegment(params.get("segment"));
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounced(search.trim());
+  const contacts = useContacts(debouncedSearch, segmentFilter);
   const state = useConsoleState();
   const setSegment = useSetContactSegment();
   const toast = useToast();
-  const [search, setSearch] = useState("");
+  const now = useNow(60_000);
   const [newId, setNewId] = useState("");
   const [newSegment, setNewSegment] = useState<ContactSegment>("KNOWN");
+  const [savingId, setSavingId] = useState<string | null>(null);
 
-  const contacts = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const all = state.data?.contacts ?? [];
-    return query ? all.filter((c) => c.senderIgId.toLowerCase().includes(query)) : all;
-  }, [state.data, search]);
+  const items = contacts.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = contacts.data?.pages[0]?.total ?? 0;
+  const counts = state.data?.stats.segmentCounts;
 
-  const save = (senderIgId: string, segment: ContactSegment, onDone?: () => void) =>
+  const save = (senderIgId: string, segment: ContactSegment, onDone?: () => void) => {
+    setSavingId(senderIgId);
     setSegment.mutate(
       { senderIgId, segment },
       {
         onSuccess: () => {
-          toast.success(`${senderIgId} is now ${SEGMENT_LABEL[segment]}.`);
+          const contact = items.find((item) => item.senderIgId === senderIgId);
+          toast.success(
+            `${displayName(senderIgId, contact?.username)} is now ${SEGMENT_LABEL[segment]}.`
+          );
           onDone?.();
         },
-        onError: toast.error
+        onError: toast.error,
+        onSettled: () => setSavingId(null)
       }
     );
+  };
 
   const addContact = (event: FormEvent) => {
     event.preventDefault();
@@ -74,8 +68,13 @@ export function ContactsPage() {
     if (id) save(id, newSegment, () => setNewId(""));
   };
 
-  if (state.isPending) return <Spinner label="Loading contacts" />;
-  if (state.isError) return <ErrorState error={state.error} onRetry={() => state.refetch()} />;
+  const toggleFilter = (segment: ContactSegment) =>
+    setParams(segmentFilter === segment ? {} : { segment });
+
+  const filtered = Boolean(debouncedSearch || segmentFilter);
+  const title = segmentFilter
+    ? `${total} ${SEGMENT_LABEL[segmentFilter]} contact${total === 1 ? "" : "s"}`
+    : `${total} contact${total === 1 ? "" : "s"}`;
 
   return (
     <>
@@ -84,12 +83,21 @@ export function ContactsPage() {
         description="Put people into segments. Each segment has its own reply policy, e.g. VIPs always need your approval."
       />
 
-      <div className={styles.segments}>
+      <div className={styles.segments} role="group" aria-label="Filter by segment">
         {SEGMENTS.map((segment) => (
-          <div key={segment} className={styles.segment}>
-            <strong>{SEGMENT_LABEL[segment]}</strong>
+          <button
+            key={segment}
+            type="button"
+            className={styles.segment}
+            aria-pressed={segmentFilter === segment}
+            onClick={() => toggleFilter(segment)}
+          >
+            <span className={styles.segmentHead}>
+              <strong>{SEGMENT_LABEL[segment]}</strong>
+              <span className={styles.segmentCount}>{counts ? counts[segment] : "–"}</span>
+            </span>
             <span className="muted">{SEGMENT_DESCRIPTION[segment]}</span>
-          </div>
+          </button>
         ))}
       </div>
 
@@ -106,7 +114,11 @@ export function ContactsPage() {
           <Field label="Segment">
             <SegmentSelect label="Segment" value={newSegment} onChange={setNewSegment} />
           </Field>
-          <Button type="submit" variant="primary" loading={setSegment.isPending}>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={setSegment.isPending && savingId === newId.trim()}
+          >
             Save
           </Button>
         </form>
@@ -114,58 +126,99 @@ export function ContactsPage() {
 
       <Card
         className={styles.list}
-        title={`${state.data.contacts.length} contacts`}
+        title={contacts.isPending ? "Contacts" : title}
         actions={
-          <input
-            className={styles.search}
-            type="search"
-            placeholder="Search by ID"
-            aria-label="Search contacts"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+          <div className={styles.listActions}>
+            {segmentFilter && (
+              <Button variant="ghost" size="sm" onClick={() => setParams({})}>
+                Show all segments
+              </Button>
+            )}
+            <input
+              className={styles.search}
+              type="search"
+              placeholder="Search by name, @username or ID"
+              aria-label="Search contacts"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
         }
-        flush={contacts.length > 0}
+        flush={items.length > 0}
       >
-        {contacts.length === 0 ? (
+        {contacts.isPending ? (
+          <Spinner label="Loading contacts" />
+        ) : contacts.isError ? (
+          <ErrorState error={contacts.error} onRetry={() => contacts.refetch()} />
+        ) : items.length === 0 ? (
           <EmptyState
             icon="☺"
-            title={search ? "No matches" : "No contacts yet"}
+            title={filtered ? "No matches" : "No contacts yet"}
             description={
-              search
-                ? "Try a different ID."
+              filtered
+                ? "Try a different search or segment."
                 : "People are added automatically as Strangers when they first message you."
             }
           />
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th className={styles.segmentColumn}>Segment</th>
-              </tr>
-            </thead>
-            <tbody>
-              {contacts.map((contact) => (
-                <tr key={contact.senderIgId}>
-                  <td>
-                    <div className={styles.account}>
-                      <Avatar id={contact.senderIgId} size={28} />
-                      {contact.senderIgId}
-                    </div>
-                  </td>
-                  <td>
-                    <SegmentSelect
-                      label={`Segment for ${contact.senderIgId}`}
-                      value={contact.segment}
-                      disabled={setSegment.isPending}
-                      onChange={(segment) => save(contact.senderIgId, segment)}
-                    />
-                  </td>
+          <>
+            <table>
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Last message</th>
+                  <th className={styles.segmentColumn}>Segment</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((contact) => (
+                  <tr key={contact.senderIgId}>
+                    <td>
+                      <div className={styles.account}>
+                        <Avatar
+                          id={contact.senderIgId}
+                          src={contact.profilePicUrl}
+                          name={contact.username}
+                          size={28}
+                        />
+                        <div className={styles.names}>
+                          {contact.threadId ? (
+                            <Link to={`/conversations/${contact.threadId}`}>
+                              {displayName(contact.senderIgId, contact.username)}
+                            </Link>
+                          ) : (
+                            <span>{displayName(contact.senderIgId, contact.username)}</span>
+                          )}
+                          {contact.name && <span className="muted">{contact.name}</span>}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="muted" title={formatDateTime(contact.lastMessageAt)}>
+                      {contact.lastMessageAt ? timeAgo(contact.lastMessageAt, now) : "Never"}
+                    </td>
+                    <td>
+                      <SegmentSelect
+                        label={`Segment for ${displayName(contact.senderIgId, contact.username)}`}
+                        value={contact.segment}
+                        disabled={savingId === contact.senderIgId}
+                        onChange={(segment) => save(contact.senderIgId, segment)}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {contacts.hasNextPage && (
+              <div className={styles.more}>
+                <Button
+                  onClick={() => contacts.fetchNextPage()}
+                  loading={contacts.isFetchingNextPage}
+                >
+                  Load more
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </Card>
     </>

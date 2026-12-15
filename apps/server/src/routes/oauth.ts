@@ -9,6 +9,7 @@ import {
 import {
   buildAuthorizeUrl,
   exchangeCodeForToken,
+  exchangeForLongLivedToken,
   fetchInstagramProfile,
   getRedirectUri,
   isOauthConfigured
@@ -36,6 +37,9 @@ function redirectWithNotice(reply: FastifyReply, notice: string) {
 
 export function registerOauthRoutes(app: FastifyInstance, deps: OauthRouteDeps): void {
   app.get("/oauth/meta/start", async (request, reply) => {
+    if (deps.env.demoMode) {
+      return redirectWithNotice(reply, "Connecting an account is turned off in the demo.");
+    }
     if (!isOauthConfigured(deps.env)) {
       await markInstagramConnectionError(
         deps.prisma,
@@ -108,12 +112,26 @@ export function registerOauthRoutes(app: FastifyInstance, deps: OauthRouteDeps):
     }
 
     try {
-      const token = await exchangeCodeForToken({
+      const appId = deps.env.metaAppId.trim();
+      const appSecret = deps.env.metaAppSecret.trim();
+      const shortLived = await exchangeCodeForToken({
         code,
-        appId: deps.env.metaAppId.trim(),
-        appSecret: deps.env.metaAppSecret.trim(),
+        appId,
+        appSecret,
         redirectUri: getRedirectUri(request, deps.env)
       });
+      // The code gives a token that lasts hours; swap it for one that lasts about 60 days
+      // (the refresh job renews it before then). If the swap fails, keep the short one.
+      const token = await exchangeForLongLivedToken({
+        appId,
+        appSecret,
+        accessToken: shortLived.access_token
+      })
+        .then((longLived) => ({ ...shortLived, ...longLived, scope: shortLived.scope }))
+        .catch((error: unknown) => {
+          deps.logger.warn({ error: toErrorMessage(error) }, "Couldn't get a long-lived token");
+          return shortLived;
+        });
 
       const profile = await fetchInstagramProfile(token.access_token);
       if (!profile.igBusinessAccountId) {
@@ -128,7 +146,8 @@ export function registerOauthRoutes(app: FastifyInstance, deps: OauthRouteDeps):
         pageId: profile.pageId,
         pageName: profile.pageName,
         scope: token.scope ?? null,
-        tokenType: token.token_type ?? null
+        tokenType: token.token_type ?? null,
+        tokenExpiresAt: token.expiresAt
       });
 
       return redirectWithNotice(reply, "Instagram connected successfully.");

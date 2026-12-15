@@ -15,6 +15,7 @@ import {
 } from "../../lib/format";
 import { intentLabel, SOURCE_LABEL } from "../../lib/labels";
 import { DailyChart } from "./DailyChart";
+import { NowStrip } from "./NowStrip";
 import { RankedBars } from "./RankedBars";
 import { StatTile } from "./StatTile";
 import styles from "./AnalyticsPage.module.css";
@@ -42,6 +43,8 @@ export function AnalyticsPage() {
         title="Analytics"
         description={`What the automation is doing. Days follow your time zone (${range.tz}).`}
       />
+
+      <NowStrip />
 
       {/* One filter row, above everything it scopes. */}
       <div className={styles.filters}>

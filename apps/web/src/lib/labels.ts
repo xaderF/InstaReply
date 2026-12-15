@@ -100,7 +100,8 @@ export function intentLabel(intent: string): string {
 
 /** Why a draft is waiting for a person, in the words shown on its card. */
 export function holdReasonText(
-  draft: Pick<DraftView, "holdReason" | "confidence" | "customer"> & {
+  draft: Pick<DraftView, "holdReason" | "confidence"> & {
+    customer: Pick<DraftView["customer"], "segment">;
     rule?: DraftView["rule"];
   }
 ): string | null {
@@ -125,3 +126,25 @@ export function holdReasonText(
 
 /** Statuses where the card offers Send / Reject / Regenerate. */
 export const ACTIONABLE_STATUSES: readonly DraftStatus[] = ["PENDING", "FAILED"];
+
+/** Where to change whatever held a draft, as a link next to the hold reason. */
+export function holdReasonFix(draft: {
+  holdReason: DraftView["holdReason"];
+  customer: Pick<DraftView["customer"], "segment">;
+}): { label: string; to: string } | null {
+  switch (draft.holdReason) {
+    case "POLICY_NO_AUTOSEND":
+    case "POLICY_NEEDS_APPROVAL":
+      return {
+        label: `${SEGMENT_LABEL[draft.customer.segment]} policy`,
+        to: `/policies#policy-${draft.customer.segment}`
+      };
+    case "RULE_NEEDS_APPROVAL":
+      return { label: "Keyword rules", to: "/rules" };
+    case "LOW_CONFIDENCE":
+    case "MODEL_FLAGGED":
+      return { label: "Add facts", to: "/knowledge" };
+    default:
+      return null;
+  }
+}

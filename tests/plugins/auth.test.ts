@@ -188,3 +188,69 @@ test("the login page escapes the next parameter", async () => {
     await app.close();
   }
 });
+
+// ---- demo mode ----
+
+async function buildDemoApp(demoMode: boolean): Promise<FastifyInstance> {
+  const app = Fastify();
+  await app.register(formbody);
+  await registerAuth(app, { env: { ...env, demoMode } });
+  app.get("/app", async () => "console");
+  return app;
+}
+
+test("demo mode: the login page offers one-click access that starts a session", async () => {
+  const app = await buildDemoApp(true);
+  try {
+    const page = await app.inject({ url: "/login?next=/app/inbox" });
+    assert.match(page.body, /Explore the demo/);
+    assert.match(page.body, /action="\/login\/demo"/);
+
+    const enter = await app.inject({
+      method: "POST",
+      url: "/login/demo",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: "next=%2Fapp%2Finbox"
+    });
+    assert.equal(enter.statusCode, 302);
+    assert.equal(enter.headers.location, "/app/inbox");
+
+    const console = await app.inject({ url: "/app", cookies: sessionCookieFrom(enter) });
+    assert.equal(console.statusCode, 200);
+  } finally {
+    await app.close();
+  }
+});
+
+test("demo sign-in still refuses off-site redirects", async () => {
+  const app = await buildDemoApp(true);
+  try {
+    const enter = await app.inject({
+      method: "POST",
+      url: "/login/demo",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: "next=%2F%2Fevil.example"
+    });
+    assert.equal(enter.headers.location, "/app");
+  } finally {
+    await app.close();
+  }
+});
+
+test("outside demo mode there is no password-free sign-in", async () => {
+  const app = await buildDemoApp(false);
+  try {
+    const page = await app.inject({ url: "/login" });
+    assert.doesNotMatch(page.body, /Explore the demo/);
+
+    const enter = await app.inject({ method: "POST", url: "/login/demo" });
+    assert.equal(enter.statusCode, 404);
+    assert.equal(
+      enter.cookies.find((c) => c.name === SESSION_COOKIE),
+      undefined,
+      "no session cookie"
+    );
+  } finally {
+    await app.close();
+  }
+});

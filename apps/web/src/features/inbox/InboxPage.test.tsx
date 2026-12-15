@@ -28,6 +28,8 @@ function inboxApi(
   });
 }
 
+const okPost = () => ({ body: {} });
+
 describe("Inbox", () => {
   it("shows a pending draft with why it was held and how long is left", async () => {
     inboxApi([makeDraft()], () => ({}));
@@ -35,7 +37,12 @@ describe("Inbox", () => {
 
     const card = await screen.findByRole("article", { name: "Draft for maya.designs" });
     expect(within(card).getByText("How much is the tote bag?")).toBeInTheDocument();
-    expect(within(card).getByText("Held: VIP contacts need your approval")).toBeInTheDocument();
+    expect(within(card).getByText(/^Held: VIP contacts need your approval/)).toBeInTheDocument();
+    // The hold reason links to the setting that caused it.
+    expect(within(card).getByRole("link", { name: "VIP policy" })).toHaveAttribute(
+      "href",
+      "/policies#policy-VIP"
+    );
     expect(within(card).getByText(/left to reply/)).toBeInTheDocument();
     expect(within(card).getByRole("textbox", { name: "Reply" })).toHaveValue(
       "Hi! It's $25, shipping included."
@@ -116,5 +123,93 @@ describe("Inbox", () => {
     inboxApi([], () => ({}));
     renderWithApp(<InboxPage />);
     expect(await screen.findByText("You're all caught up")).toBeInTheDocument();
+  });
+
+  // ---- keyboard and links ----
+
+  it("moves between drafts with J/K and edits with E", async () => {
+    const user = userEvent.setup();
+    inboxApi(
+      [
+        makeDraft({ id: "d1", customer: { ...makeDraft().customer, igId: "first" } }),
+        makeDraft({ id: "d2", customer: { ...makeDraft().customer, igId: "second" } })
+      ],
+      okPost
+    );
+    renderWithApp(<InboxPage />);
+
+    const first = await screen.findByRole("article", { name: "Draft for first" });
+    const second = screen.getByRole("article", { name: "Draft for second" });
+    expect(first).toHaveAttribute("data-active");
+
+    await user.keyboard("j");
+    expect(second).toHaveAttribute("data-active");
+    expect(second).toHaveFocus();
+
+    await user.keyboard("e");
+    expect(within(second).getByRole("textbox")).toHaveFocus();
+
+    // Typing a "k" in the reply box is text, not navigation.
+    await user.keyboard("k");
+    expect(second).toHaveAttribute("data-active");
+
+    await user.keyboard("{Escape}");
+    expect(second).toHaveFocus();
+    await user.keyboard("k");
+    expect(first).toHaveAttribute("data-active");
+  });
+
+  it("sends the focused draft with ⌘/Ctrl+Enter", async () => {
+    const user = userEvent.setup();
+    const calls = inboxApi([makeDraft()], okPost);
+    renderWithApp(<InboxPage />);
+
+    const card = await screen.findByRole("article", { name: /Draft for/ });
+    await user.click(within(card).getByRole("textbox"));
+    await user.keyboard("{Control>}{Enter}{/Control}");
+
+    await waitFor(() =>
+      expect(calls.some((call) => call.url === "/api/drafts/draft_1/approve")).toBe(true)
+    );
+  });
+
+  it("links each draft to its full conversation", async () => {
+    inboxApi([makeDraft()], okPost);
+    renderWithApp(<InboxPage />);
+
+    const card = await screen.findByRole("article", { name: /Draft for/ });
+    expect(within(card).getByRole("link", { name: "Open →" })).toHaveAttribute(
+      "href",
+      "/conversations/thread_1"
+    );
+  });
+
+  it("confirms a send even when the server answers after the card is gone", async () => {
+    // Real networks are slower than React: the card is removed optimistically first.
+    const user = userEvent.setup();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let drafts = [makeDraft()];
+    globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = String(input);
+      if (init.method === "POST") {
+        await gate;
+        drafts = [];
+        return new Response("{}", { status: 200 });
+      }
+      if (!url.startsWith("/api/drafts")) return new Response("{}", { status: 404 });
+      const body = url.startsWith("/api/drafts/counts")
+        ? { pending: drafts.length, failed: 0 }
+        : { items: drafts, nextCursor: null };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+    renderWithApp(<InboxPage />);
+
+    const card = await screen.findByRole("article", { name: /Draft for/ });
+    await user.click(within(card).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.queryByRole("article", { name: /Draft for/ })).toBeNull());
+
+    release();
+    expect(await screen.findByText("Reply sent to maya.designs.")).toBeInTheDocument();
   });
 });

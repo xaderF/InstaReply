@@ -32,7 +32,10 @@
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
     "db:test:up": "docker compose -f docker-compose.test.yml up -d --wait",
-    "db:test:down": "docker compose -f docker-compose.test.yml down"
+    "db:test:down": "docker compose -f docker-compose.test.yml down",
+    "test:e2e": "playwright test",
+    "screenshots": "SCREENSHOTS=1 playwright test screenshots --project=desktop",
+    "eval:knowledge": "tsx scripts/eval/knowledgeRetrieval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
@@ -52,6 +55,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.57.0",
     "@types/node": "^22.13.4",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.9",

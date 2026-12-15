@@ -14,7 +14,22 @@ type MetaTokenResponse = {
   access_token?: string;
   token_type?: string;
   scope?: string;
+  /** Seconds until the token expires. */
+  expires_in?: number;
 };
+
+export type MetaToken = {
+  access_token: string;
+  token_type?: string;
+  scope?: string;
+  /** Null when Meta didn't say (some tokens don't expire). */
+  expiresAt: Date | null;
+};
+
+function expiresAtFrom(body: MetaTokenResponse, now: Date): Date | null {
+  const seconds = Number(body.expires_in);
+  return Number.isFinite(seconds) && seconds > 0 ? new Date(now.getTime() + seconds * 1000) : null;
+}
 
 type MetaAccountsResponse = {
   data?: Array<{
@@ -48,13 +63,14 @@ export async function exchangeCodeForToken(input: {
   appSecret: string;
   code: string;
   redirectUri: string;
-}): Promise<{ access_token: string; token_type?: string; scope?: string }> {
+}): Promise<MetaToken> {
   const params = new URLSearchParams({
     client_id: input.appId,
     client_secret: input.appSecret,
     redirect_uri: input.redirectUri,
     code: input.code
   });
+  const now = new Date();
 
   const response = await fetch(`${GRAPH_BASE_URL}/oauth/access_token?${params.toString()}`, {
     signal: AbortSignal.timeout(META_REQUEST_TIMEOUT_MS)
@@ -68,7 +84,47 @@ export async function exchangeCodeForToken(input: {
   return {
     access_token: body.access_token,
     token_type: body.token_type,
-    scope: body.scope
+    scope: body.scope,
+    expiresAt: expiresAtFrom(body, now)
+  };
+}
+
+/**
+ * Swaps a user access token for a long-lived one (about 60 days). Used right after OAuth,
+ * whose code exchange gives a token that lasts hours, and by the scheduled refresh job.
+ * https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived
+ */
+export async function exchangeForLongLivedToken(input: {
+  appId: string;
+  appSecret: string;
+  accessToken: string;
+  now?: Date;
+}): Promise<MetaToken> {
+  const params = new URLSearchParams({
+    grant_type: "fb_exchange_token",
+    client_id: input.appId,
+    client_secret: input.appSecret,
+    fb_exchange_token: input.accessToken
+  });
+  const now = input.now ?? new Date();
+
+  const response = await fetch(`${GRAPH_BASE_URL}/oauth/access_token?${params.toString()}`, {
+    signal: AbortSignal.timeout(META_REQUEST_TIMEOUT_MS)
+  });
+  const body = (await response.json().catch(() => ({}))) as MetaTokenResponse;
+
+  if (!response.ok || !body.access_token) {
+    // Meta's error object, without echoing anything token-like back into logs.
+    const error = (body as { error?: { message?: string; code?: number } }).error;
+    throw new Error(
+      `Long-lived token exchange failed: ${response.status} ${error?.message ?? "no details"}`
+    );
+  }
+
+  return {
+    access_token: body.access_token,
+    token_type: body.token_type,
+    expiresAt: expiresAtFrom(body, now)
   };
 }
 

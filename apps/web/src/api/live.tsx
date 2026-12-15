@@ -35,13 +35,28 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
       connectedBefore = true;
     });
     source.addEventListener("draft.created", () =>
-      invalidate(queryKeys.draftsRoot, queryKeys.draftCounts, queryKeys.analyticsRoot)
+      invalidate(
+        queryKeys.draftsRoot,
+        queryKeys.draftCounts,
+        queryKeys.analyticsRoot,
+        queryKeys.conversationsRoot
+      )
     );
     source.addEventListener("draft.updated", () =>
-      invalidate(queryKeys.draftsRoot, queryKeys.draftCounts, queryKeys.threadsRoot)
+      invalidate(
+        queryKeys.draftsRoot,
+        queryKeys.draftCounts,
+        queryKeys.threadsRoot,
+        queryKeys.conversationsRoot
+      )
     );
     source.addEventListener("message.received", () =>
-      invalidate(queryKeys.consoleState, queryKeys.threadsRoot)
+      invalidate(
+        queryKeys.consoleState,
+        queryKeys.threadsRoot,
+        queryKeys.conversationsRoot,
+        queryKeys.contactsRoot
+      )
     );
     source.addEventListener("connection.updated", () => invalidate(queryKeys.consoleState));
 

@@ -9,7 +9,7 @@ import type {
   PolicyView
 } from "./types";
 
-/** Connection, contacts, policies and activity: the data behind every page except the inbox. */
+/** Connection, policies and account-wide totals. */
 export function useConsoleState() {
   return useQuery({
     queryKey: queryKeys.consoleState,
@@ -35,11 +35,18 @@ export function useSavePolicy() {
 }
 
 export function useSetContactSegment() {
-  const invalidate = useInvalidateState();
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (input: { senderIgId: string; segment: ContactSegment }) =>
       post<{ ok: true; contact: ContactView }>("/api/app/contact-segment", input),
-    onSuccess: invalidate
+    // A segment shows up on contacts, conversations, drafts and the policy counts.
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.consoleState }),
+        client.invalidateQueries({ queryKey: queryKeys.contactsRoot }),
+        client.invalidateQueries({ queryKey: queryKeys.conversationsRoot }),
+        client.invalidateQueries({ queryKey: queryKeys.draftsRoot })
+      ])
   });
 }
 

@@ -33,3 +33,18 @@
     grid-template-columns: 1fr;
   }
 }
+
+.anchor {
+  scroll-margin-top: var(--space-6);
+  border-radius: var(--radius-lg);
+}
+
+.anchor[data-highlighted] {
+  box-shadow: 0 0 0 3px var(--focus);
+}
+
+.count {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
