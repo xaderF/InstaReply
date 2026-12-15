@@ -113,7 +113,9 @@ test("last auto-reply counts only automatic sends, not manual or app-typed messa
   assert.equal(summary.inboundCount, 2);
   assert.equal(summary.lastMessage.text, "Typed by hand");
   assert.equal(summary.lastMessage.direction, "OUT");
-  assert.ok(Math.abs(new Date(summary.lastAutoReplyAt).getTime() - minutesAgo(59).getTime()) < 5_000);
+  assert.ok(
+    Math.abs(new Date(summary.lastAutoReplyAt).getTime() - minutesAgo(59).getTime()) < 5_000
+  );
   assert.equal(summary.needsReview, 0);
 });
 
@@ -142,12 +144,16 @@ test("conversations paginate newest first, count drafts needing review, and sear
   } while (cursor);
   assert.equal(seen.size, 5);
 
-  const search = (await app.inject({ method: "GET", url: "/api/conversations?search=SON_3" })).json();
+  const search = (
+    await app.inject({ method: "GET", url: "/api/conversations?search=SON_3" })
+  ).json();
   assert.equal(search.items.length, 1);
   assert.equal(search.items[0].customer.senderIgId, "person_3");
 
   // LIKE wildcards in the search are treated literally.
-  const wildcard = (await app.inject({ method: "GET", url: "/api/conversations?search=%25" })).json();
+  const wildcard = (
+    await app.inject({ method: "GET", url: "/api/conversations?search=%25" })
+  ).json();
   assert.equal(wildcard.items.length, 0);
 });
 

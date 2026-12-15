@@ -108,7 +108,8 @@ export async function listConversations(
   const last = page[page.length - 1];
   return {
     items: page.map(toSummary),
-    nextCursor: rows.length > query.limit && last ? encodeKeyCursor(last.lastAt, last.threadId) : null
+    nextCursor:
+      rows.length > query.limit && last ? encodeKeyCursor(last.lastAt, last.threadId) : null
   };
 }
 

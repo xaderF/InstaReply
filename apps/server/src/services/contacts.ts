@@ -20,10 +20,7 @@ export async function listContacts(
             AND: [
               where,
               {
-                OR: [
-                  { updatedAt: { lt: after.at } },
-                  { updatedAt: after.at, id: { lt: after.id } }
-                ]
+                OR: [{ updatedAt: { lt: after.at } }, { updatedAt: after.at, id: { lt: after.id } }]
               }
             ]
           }

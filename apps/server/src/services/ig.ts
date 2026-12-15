@@ -6,8 +6,16 @@ export interface SendMessageResult {
   latencyMs: number;
 }
 
+export interface IgProfile {
+  username: string | null;
+  name: string | null;
+  profilePicUrl: string | null;
+}
+
 export interface IgService {
   sendMessage(toIgUserId: string, text: string): Promise<SendMessageResult>;
+  /** Looks up a customer's public profile. Optional: test doubles and demo mode may skip it. */
+  getProfile?(igUserId: string): Promise<IgProfile>;
 }
 
 type InstagramServiceOptions = {
@@ -72,6 +80,28 @@ export class InstagramGraphService implements IgService {
     this.logger.info({ latencyMs, toIgUserId }, "IG message sent");
 
     return { messageId, latencyMs };
+  }
+
+  async getProfile(igUserId: string): Promise<IgProfile> {
+    const credentials = await this.getCredentials();
+    const url = new URL(`${GRAPH_BASE_URL}/${encodeURIComponent(igUserId)}`);
+    url.searchParams.set("fields", "name,username,profile_pic");
+
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${credentials.accessToken}` },
+      signal: AbortSignal.timeout(META_REQUEST_TIMEOUT_MS)
+    });
+    const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!response.ok) {
+      throw new Error(`Meta Graph API error: ${response.status} ${JSON.stringify(body)}`);
+    }
+
+    const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
+    return {
+      username: text(body.username),
+      name: text(body.name),
+      profilePicUrl: text(body.profile_pic)
+    };
   }
 
   private async getCredentials(): Promise<{

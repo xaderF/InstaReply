@@ -75,7 +75,7 @@ describe("live updates", () => {
 
     source.emit("draft.created");
     const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
-    expect(keys).toEqual([["drafts"], ["draft-counts"], ["analytics"]]);
+    expect(keys).toEqual([["drafts"], ["draft-counts"], ["analytics"], ["conversations"]]);
 
     invalidate.mockClear();
     source.emit("connection.updated");

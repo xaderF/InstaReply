@@ -89,14 +89,21 @@ model RawEvent {
 }
 
 model Contact {
-  id         String         @id @default(cuid())
-  senderIgId String         @unique
-  segment    ContactSegment @default(STRANGER)
-  notes      String?
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
+  id               String         @id @default(cuid())
+  senderIgId       String         @unique
+  segment          ContactSegment @default(STRANGER)
+  notes            String?
+  /// Instagram profile, looked up when they first message (null if the lookup failed).
+  username         String?
+  name             String?
+  profilePicUrl    String?
+  /// When the profile was last looked up, successful or not.
+  profileFetchedAt DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   @@index([updatedAt])
+  @@index([username])
 }
 
 model ReplyPolicy {
