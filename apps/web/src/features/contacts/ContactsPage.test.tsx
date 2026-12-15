@@ -12,6 +12,9 @@ const contact = (
 ): ContactListItem => ({
   senderIgId: id,
   segment,
+  username: null,
+  name: null,
+  profilePicUrl: null,
   threadId: null,
   lastMessageAt: null
 });

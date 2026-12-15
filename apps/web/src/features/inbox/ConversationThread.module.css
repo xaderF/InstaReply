@@ -55,3 +55,11 @@
   padding: var(--space-5);
   color: var(--text-muted);
 }
+
+.fill {
+  align-content: start;
+  max-height: none;
+  min-height: 0;
+  height: 100%;
+  border-radius: 0;
+}

@@ -137,7 +137,7 @@ function PreviewResult({
   const hold = holdReasonText({
     holdReason: preview.holdReason,
     confidence: preview.confidence,
-    customer: { igId: "", segment },
+    customer: { segment },
     rule: preview.rule
   });
   return (

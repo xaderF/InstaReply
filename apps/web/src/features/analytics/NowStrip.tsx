@@ -32,7 +32,9 @@ export function NowStrip() {
         <span className={styles.badge}>
           {state.data ? <ConnectionBadge status={state.data.connection.status} /> : "–"}
         </span>
-        <span className={styles.hint}>{state.data?.connection.pageName ?? "Connection settings →"}</span>
+        <span className={styles.hint}>
+          {state.data?.connection.pageName ?? "Connection settings →"}
+        </span>
       </Link>
     </section>
   );

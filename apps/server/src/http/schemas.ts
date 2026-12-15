@@ -69,9 +69,9 @@ export const contactViewSchema = z.object({
   senderIgId: z.string(),
   segment: contactSegmentSchema,
   /** From the customer's Instagram profile; null until looked up (or if the lookup failed). */
-  username: z.string().nullable().default(null),
-  name: z.string().nullable().default(null),
-  profilePicUrl: z.string().nullable().default(null)
+  username: z.string().nullable(),
+  name: z.string().nullable(),
+  profilePicUrl: z.string().nullable()
 });
 export type ContactView = z.infer<typeof contactViewSchema>;
 

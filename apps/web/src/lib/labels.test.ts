@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeDraft } from "../test/fixtures";
-import { holdReasonText, intentLabel } from "./labels";
+import { holdReasonFix, holdReasonText, intentLabel } from "./labels";
 
 describe("holdReasonText", () => {
   it("explains each hold reason in plain English", () => {
@@ -24,4 +24,30 @@ describe("holdReasonText", () => {
 it("intentLabel falls back to the raw intent", () => {
   expect(intentLabel("refund")).toBe("Refund");
   expect(intentLabel("something_new")).toBe("something_new");
+});
+
+describe("holdReasonFix", () => {
+  const customer = {
+    igId: "1",
+    segment: "VIP" as const,
+    username: null,
+    profilePicUrl: null
+  };
+
+  it("points policy holds at that segment's policy", () => {
+    expect(holdReasonFix({ holdReason: "POLICY_NO_AUTOSEND", customer })).toEqual({
+      label: "VIP policy",
+      to: "/policies#policy-VIP"
+    });
+  });
+
+  it("points rule holds at the rules and AI doubts at the knowledge base", () => {
+    expect(holdReasonFix({ holdReason: "RULE_NEEDS_APPROVAL", customer })?.to).toBe("/rules");
+    expect(holdReasonFix({ holdReason: "LOW_CONFIDENCE", customer })?.to).toBe("/knowledge");
+    expect(holdReasonFix({ holdReason: "MODEL_FLAGGED", customer })?.to).toBe("/knowledge");
+  });
+
+  it("offers nothing when the draft isn't held", () => {
+    expect(holdReasonFix({ holdReason: null, customer })).toBeNull();
+  });
 });

@@ -19,7 +19,7 @@ export function makeDraft(overrides: Partial<DraftView> = {}): DraftView {
     expiresAt: new Date(now + 20 * HOUR).toISOString(),
     threadId: "thread_1",
     rule: null,
-    customer: { igId: "maya.designs", segment: "VIP" },
+    customer: { igId: "maya.designs", segment: "VIP", username: null, profilePicUrl: null },
     message: {
       id: "msg_1",
       text: "How much is the tote bag?",

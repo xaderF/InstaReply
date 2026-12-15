@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { type KeyboardEvent, useId, useState } from "react";
+import { Link } from "react-router";
 import { useApproveDraft, useRegenerateDraft, useRejectDraft } from "../../api/drafts";
 import type { DraftView } from "../../api/types";
 import { Avatar } from "../../components/domain/Avatar";
@@ -12,7 +13,14 @@ import {
   MAX_REPLY_LENGTH,
   timeAgo
 } from "../../lib/format";
-import { ACTIONABLE_STATUSES, holdReasonText, intentLabel, SOURCE_LABEL } from "../../lib/labels";
+import {
+  ACTIONABLE_STATUSES,
+  holdReasonFix,
+  holdReasonText,
+  intentLabel,
+  SOURCE_LABEL
+} from "../../lib/labels";
+import { displayName } from "../../lib/people";
 import { ConversationThread } from "./ConversationThread";
 import styles from "./DraftCard.module.css";
 
@@ -21,8 +29,21 @@ import styles from "./DraftCard.module.css";
  * everything else is shown read-only as history.
  *
  * Give it `key={draft.id + draft.text}` so a regenerated draft starts with fresh text.
+ * `inConversation`: shown inside its conversation, so the customer's message and the
+ * conversation toggle are left out.
  */
-export function DraftCard({ draft, now }: { draft: DraftView; now: number }) {
+export function DraftCard({
+  draft,
+  now,
+  inConversation = false,
+  active = false
+}: {
+  draft: DraftView;
+  now: number;
+  inConversation?: boolean;
+  /** Selected with the inbox's J/K keys. */
+  active?: boolean;
+}) {
   const toast = useToast();
   const approve = useApproveDraft();
   const reject = useRejectDraft();
@@ -37,6 +58,9 @@ export function DraftCard({ draft, now }: { draft: DraftView; now: number }) {
   const tooLong = text.length > MAX_REPLY_LENGTH;
   const busy = approve.isPending || reject.isPending || regenerate.isPending;
   const holdReason = holdReasonText(draft);
+  const fix = holdReasonFix(draft);
+  const name = displayName(draft.customer.igId, draft.customer.username);
+  const canSend = !busy && !replyWindow.expired && Boolean(text.trim()) && !tooLong;
 
   const send = () =>
     approve.mutate(
@@ -45,7 +69,7 @@ export function DraftCard({ draft, now }: { draft: DraftView; now: number }) {
         onSuccess: (result) =>
           result === "already-handled"
             ? toast.show("Someone already handled this draft.")
-            : toast.success(`Reply sent to ${draft.customer.igId}.`),
+            : toast.success(`Reply sent to ${name}.`),
         onError: toast.error
       }
     );
@@ -70,13 +94,30 @@ export function DraftCard({ draft, now }: { draft: DraftView; now: number }) {
     });
   };
 
+  // Cmd/Ctrl+Enter sends from the reply box; Escape leaves it (back to J/K navigation).
+  const onReplyKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      if (canSend) send();
+    } else if (event.key === "Escape") {
+      event.currentTarget.blur();
+      event.currentTarget.closest("article")?.focus();
+    }
+  };
+
   return (
-    <article className={styles.card} aria-label={`Draft for ${draft.customer.igId}`}>
+    <article
+      className={styles.card}
+      aria-label={`Draft for ${name}`}
+      data-draft-id={draft.id}
+      data-active={active || undefined}
+      tabIndex={-1}
+    >
       <header className={styles.header}>
-        <Avatar id={draft.customer.igId} />
+        <Avatar id={draft.customer.igId} src={draft.customer.profilePicUrl} name={name} />
         <div className={styles.who}>
           <div className={styles.nameRow}>
-            <span className={styles.name}>{draft.customer.igId}</span>
+            <span className={styles.name}>{name}</span>
             <SegmentBadge segment={draft.customer.segment} />
           </div>
           <span className={styles.meta} title={formatDateTime(draft.message.receivedAt)}>
@@ -92,13 +133,27 @@ export function DraftCard({ draft, now }: { draft: DraftView; now: number }) {
         )}
       </header>
 
-      <p className={styles.message}>{draft.message.text || <em>(no text)</em>}</p>
+      {!inConversation && (
+        <p className={styles.message}>{draft.message.text || <em>(no text)</em>}</p>
+      )}
 
       {actionable && (holdReason || draft.status === "FAILED") && (
         <p className={draft.status === "FAILED" ? styles.failed : styles.hold}>
-          {draft.status === "FAILED"
-            ? "The last send didn't go through. Check the reply and try again."
-            : `Held: ${holdReason}`}
+          {draft.status === "FAILED" ? (
+            "The last send didn't go through. Check the reply and try again."
+          ) : (
+            <>
+              Held: {holdReason}
+              {fix && (
+                <>
+                  {" · "}
+                  <Link to={fix.to} className={styles.fix}>
+                    {fix.label}
+                  </Link>
+                </>
+              )}
+            </>
+          )}
         </p>
       )}
 
@@ -122,6 +177,7 @@ export function DraftCard({ draft, now }: { draft: DraftView; now: number }) {
               id={textareaId}
               value={text}
               onChange={(event) => setText(event.target.value)}
+              onKeyDown={onReplyKeyDown}
               disabled={busy}
               rows={3}
             />
@@ -151,7 +207,8 @@ export function DraftCard({ draft, now }: { draft: DraftView; now: number }) {
               variant="primary"
               onClick={send}
               loading={approve.isPending}
-              disabled={busy || replyWindow.expired || !text.trim() || tooLong}
+              disabled={!canSend}
+              title="Send (⌘/Ctrl + Enter)"
             >
               {draft.status === "FAILED" ? "Retry send" : edited ? "Send edited reply" : "Send"}
             </Button>
@@ -168,17 +225,24 @@ export function DraftCard({ draft, now }: { draft: DraftView; now: number }) {
             </Button>
           </div>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={showThread}
-          onClick={() => setShowThread((open) => !open)}
-        >
-          {showThread ? "Hide conversation" : "Show conversation"}
-        </Button>
+        {!inConversation && (
+          <div className={styles.links}>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={showThread}
+              onClick={() => setShowThread((open) => !open)}
+            >
+              {showThread ? "Hide conversation" : "Show conversation"}
+            </Button>
+            <Link to={`/conversations/${draft.threadId}`} className={styles.open}>
+              Open →
+            </Link>
+          </div>
+        )}
       </footer>
 
-      {showThread && <ConversationThread threadId={draft.threadId} now={now} />}
+      {showThread && !inConversation && <ConversationThread threadId={draft.threadId} now={now} />}
     </article>
   );
 }

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useSearchParams } from "react-router";
 import { useDraftCounts, useDrafts } from "../../api/drafts";
 import type { DraftStatus } from "../../api/types";
@@ -12,6 +13,8 @@ import {
 import { useNow } from "../../lib/useNow";
 import { DraftCard } from "./DraftCard";
 import styles from "./InboxPage.module.css";
+import { SetupChecklist } from "./SetupChecklist";
+import { useInboxKeys } from "./useInboxKeys";
 
 type View = "pending" | "failed" | "all";
 
@@ -55,6 +58,8 @@ export function InboxPage() {
   const now = useNow(30_000);
 
   const items = drafts.data?.pages.flatMap((page) => page.items) ?? [];
+  const listRef = useRef<HTMLDivElement>(null);
+  const active = useInboxKeys(listRef, items.length);
 
   return (
     <>
@@ -62,6 +67,8 @@ export function InboxPage() {
         title="Inbox"
         description="Replies drafted for your DMs. Anything that wasn't sent automatically waits here for you."
       />
+
+      <SetupChecklist />
 
       <div className={styles.toolbar}>
         <SegmentedControl<View>
@@ -75,6 +82,12 @@ export function InboxPage() {
           ]}
         />
         {drafts.isFetching && !drafts.isPending && <Spinner size={14} label="Refreshing" />}
+        {items.length > 0 && (
+          <span className={styles.shortcuts} aria-label="Keyboard shortcuts">
+            <kbd>J</kbd>/<kbd>K</kbd> move · <kbd>E</kbd> edit · <kbd>⌘</kbd>
+            <kbd>↵</kbd> send · <kbd>Esc</kbd> back
+          </span>
+        )}
       </div>
 
       {drafts.isPending ? (
@@ -86,9 +99,14 @@ export function InboxPage() {
       ) : items.length === 0 ? (
         <EmptyState title={empty.title} description={empty.description} />
       ) : (
-        <div className={styles.list}>
-          {items.map((draft) => (
-            <DraftCard key={`${draft.id}:${draft.text}`} draft={draft} now={now} />
+        <div className={styles.list} ref={listRef}>
+          {items.map((draft, index) => (
+            <DraftCard
+              key={`${draft.id}:${draft.text}`}
+              draft={draft}
+              now={now}
+              active={index === active && items.length > 1}
+            />
           ))}
           {drafts.hasNextPage && (
             <Button

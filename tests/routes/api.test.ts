@@ -81,7 +81,16 @@ function createPrismaMock() {
     needsHumanApproval: false,
     receivedAt: new Date()
   });
-  const contacts = new Map<string, { senderIgId: string; segment: ContactSegment }>();
+  const contacts = new Map<
+    string,
+    {
+      senderIgId: string;
+      segment: ContactSegment;
+      username: string | null;
+      name: string | null;
+      profilePicUrl: string | null;
+    }
+  >();
   const deliveryLogs: Array<{ messageId: string; status: string; error?: string | null }> = [];
 
   const prisma = {
@@ -129,7 +138,13 @@ function createPrismaMock() {
         where: { senderIgId: string };
         update: { segment: ContactSegment };
       }) => {
-        const record = { senderIgId: where.senderIgId, segment: update.segment };
+        const record = {
+          senderIgId: where.senderIgId,
+          segment: update.segment,
+          username: null,
+          name: null,
+          profilePicUrl: null
+        };
         contacts.set(where.senderIgId, record);
         return record;
       }
