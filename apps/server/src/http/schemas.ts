@@ -67,7 +67,11 @@ export type PolicyView = z.infer<typeof policyViewSchema>;
 
 export const contactViewSchema = z.object({
   senderIgId: z.string(),
-  segment: contactSegmentSchema
+  segment: contactSegmentSchema,
+  /** From the customer's Instagram profile; null until looked up (or if the lookup failed). */
+  username: z.string().nullable().default(null),
+  name: z.string().nullable().default(null),
+  profilePicUrl: z.string().nullable().default(null)
 });
 export type ContactView = z.infer<typeof contactViewSchema>;
 
@@ -193,6 +197,15 @@ export const conversationSummarySchema = z.object({
 });
 export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
 
+export const conversationReplyBodySchema = z.object({ text: replyTextSchema });
+
+export const conversationReplyResponseSchema = z.object({
+  ok: z.literal(true),
+  outboundMessageId: z.string(),
+  /** The draft this reply answered, when it sent (or replaced) one. */
+  draftId: z.string().nullable()
+});
+
 export const conversationListResponseSchema = z.object({
   items: z.array(conversationSummarySchema),
   nextCursor: z.string().nullable()
@@ -220,7 +233,12 @@ export const draftViewSchema = z.object({
   threadId: z.string(),
   /** The keyword rule that produced the draft, when source = RULE. */
   rule: z.object({ id: z.string(), name: z.string() }).nullable(),
-  customer: z.object({ igId: z.string(), segment: contactSegmentSchema }),
+  customer: z.object({
+    igId: z.string(),
+    segment: contactSegmentSchema,
+    username: z.string().nullable(),
+    profilePicUrl: z.string().nullable()
+  }),
   message: z.object({ id: z.string(), text: z.string(), receivedAt: isoDate })
 });
 export type DraftView = z.infer<typeof draftViewSchema>;
@@ -228,6 +246,8 @@ export type DraftView = z.infer<typeof draftViewSchema>;
 export const draftListQuerySchema = z.object({
   /** Omit for every status. */
   status: draftStatusSchema.optional(),
+  /** Only drafts in this conversation. */
+  threadId: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.string().min(1).optional()
 });

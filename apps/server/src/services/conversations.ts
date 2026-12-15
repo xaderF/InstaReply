@@ -12,6 +12,9 @@ type SummaryRow = {
   threadId: string;
   senderIgId: string;
   segment: ContactSegment | null;
+  username: string | null;
+  name: string | null;
+  profilePicUrl: string | null;
   lastText: string | null;
   lastDirection: MessageDirection;
   lastAt: Date;
@@ -49,7 +52,7 @@ function summaryQuery(filter: Prisma.Sql, limit: number): Prisma.Sql {
       FROM "ReplyDraft"
       GROUP BY "threadId"
     )
-    SELECT i."threadId", i."senderIgId", c.segment,
+    SELECT i."threadId", i."senderIgId", c.segment, c.username, c.name, c."profilePicUrl",
            l."lastText", l."lastDirection", l."lastAt",
            i."inboundCount", i."lastInboundAt",
            d."lastAutoReplyAt", COALESCE(d."needsReview", 0)::int AS "needsReview"
@@ -66,7 +69,13 @@ function summaryQuery(filter: Prisma.Sql, limit: number): Prisma.Sql {
 function toSummary(row: SummaryRow): ConversationSummary {
   return {
     threadId: row.threadId,
-    customer: { senderIgId: row.senderIgId, segment: row.segment ?? ContactSegment.STRANGER },
+    customer: {
+      senderIgId: row.senderIgId,
+      segment: row.segment ?? ContactSegment.STRANGER,
+      username: row.username,
+      name: row.name,
+      profilePicUrl: row.profilePicUrl
+    },
     lastMessage: {
       text: row.lastText ?? "",
       direction: row.lastDirection,
@@ -88,8 +97,12 @@ export async function listConversations(
 
   const filters: Prisma.Sql[] = [Prisma.sql`TRUE`];
   if (query.search) {
-    const pattern = `%${query.search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-    filters.push(Prisma.sql`i."senderIgId" ILIKE ${pattern}`);
+    const like = (text: string) => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+    const pattern = like(query.search);
+    const handle = like(query.search.replace(/^@/, ""));
+    filters.push(
+      Prisma.sql`(i."senderIgId" ILIKE ${pattern} OR c.username ILIKE ${handle} OR c.name ILIKE ${pattern})`
+    );
   }
   if (query.cursor) {
     const after = decodeKeyCursor(query.cursor);

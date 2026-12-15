@@ -52,7 +52,7 @@ export async function toDraftViews(
 ): Promise<DraftView[]> {
   const senders = [...new Set(drafts.map((draft) => draft.message.senderIgId))];
   const contacts = await prisma.contact.findMany({ where: { senderIgId: { in: senders } } });
-  const segmentBySender = new Map(contacts.map((c) => [c.senderIgId, c.segment]));
+  const contactBySender = new Map(contacts.map((c) => [c.senderIgId, c]));
 
   return drafts.map((draft) => ({
     id: draft.id,
@@ -71,7 +71,9 @@ export async function toDraftViews(
     rule: draft.rule ?? null,
     customer: {
       igId: draft.message.senderIgId,
-      segment: segmentBySender.get(draft.message.senderIgId) ?? "STRANGER"
+      segment: contactBySender.get(draft.message.senderIgId)?.segment ?? "STRANGER",
+      username: contactBySender.get(draft.message.senderIgId)?.username ?? null,
+      profilePicUrl: contactBySender.get(draft.message.senderIgId)?.profilePicUrl ?? null
     },
     message: {
       id: draft.message.id,
@@ -116,6 +118,7 @@ export async function listDrafts(
   const drafts = await prisma.replyDraft.findMany({
     where: {
       ...(query.status ? { status: query.status } : {}),
+      ...(query.threadId ? { threadId: query.threadId } : {}),
       ...(after
         ? {
             OR: [

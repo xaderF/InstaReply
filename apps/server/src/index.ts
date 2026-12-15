@@ -116,7 +116,7 @@ async function bootstrap(): Promise<void> {
   await registerConsoleRoutes(app, { cacheIndex: env.isProduction });
   registerApiRoutes(app, { prisma, ig, env, logger: app.log });
   registerDraftRoutes(app, { prisma, ig, env, logger: app.log, rules, llm, knowledge });
-  registerConversationRoutes(app, { prisma });
+  registerConversationRoutes(app, { prisma, ig, env, logger: app.log });
   registerKnowledgeRoutes(app, { prisma, knowledge });
   registerRuleRoutes(app, { prisma, rules });
   registerAnalyticsRoutes(app, { analytics });

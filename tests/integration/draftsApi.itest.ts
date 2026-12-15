@@ -86,7 +86,12 @@ test("GET /api/drafts returns views with customer segment and reply deadline", a
   assert.equal(nextCursor, null);
   assert.equal(items.length, 1);
   assert.equal(items[0].id, draft.id);
-  assert.deepEqual(items[0].customer, { igId: "vip_1", segment: "VIP" });
+  assert.deepEqual(items[0].customer, {
+    igId: "vip_1",
+    segment: "VIP",
+    username: null,
+    profilePicUrl: null
+  });
   assert.equal(items[0].holdReason, "POLICY_NO_AUTOSEND");
   assert.equal(
     items[0].expiresAt,
@@ -236,4 +241,16 @@ test("thread messages come back oldest first, limited to the newest N", async ()
 
   const missing = await app.inject({ url: "/api/threads/nope/messages" });
   assert.equal(missing.statusCode, 404);
+});
+
+test("GET /api/drafts?threadId= returns only that conversation's drafts", async () => {
+  const a = await createDraft();
+  await createDraft();
+
+  const response = await app.inject({ method: "GET", url: `/api/drafts?threadId=${a.threadId}` });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(
+    response.json().items.map((d: { id: string }) => d.id),
+    [a.id]
+  );
 });

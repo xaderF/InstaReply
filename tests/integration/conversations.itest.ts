@@ -5,16 +5,29 @@ import Fastify, { FastifyInstance } from "fastify";
 import { registerHttp } from "../../apps/server/src/http/setup";
 import { registerConversationRoutes } from "../../apps/server/src/routes/conversations";
 import { loadConsoleStats } from "../../apps/server/src/services/consoleState";
+import { IgService } from "../../apps/server/src/services/ig";
+import { createTestEnv } from "../helpers/env";
 import { createTestPrisma, resetDatabase } from "./db";
 
 const prisma = createTestPrisma();
 let app: FastifyInstance;
+let sent: Array<{ to: string; text: string }>;
+let failSends = false;
 
 beforeEach(async () => {
   await resetDatabase(prisma);
+  sent = [];
+  failSends = false;
+  const ig: IgService = {
+    async sendMessage(to, text) {
+      if (failSends) throw new Error("Meta is down");
+      sent.push({ to, text });
+      return { messageId: `out_${sent.length}_${Date.now()}`, latencyMs: 2 };
+    }
+  };
   app = Fastify();
   registerHttp(app);
-  registerConversationRoutes(app, { prisma });
+  registerConversationRoutes(app, { prisma, ig, env: createTestEnv(), logger: app.log });
   await app.ready();
 });
 afterEach(() => app.close());
@@ -210,4 +223,110 @@ test("contacts link to their latest conversation", async () => {
   assert.equal(linked.threadId, newer.id);
   assert.equal(silent.threadId, null);
   assert.equal(silent.lastMessageAt, null);
+});
+
+// ---- profiles and replies ----
+
+test("conversations and contacts include the Instagram profile, and search by username", async () => {
+  await prisma.contact.create({
+    data: {
+      senderIgId: "1784_maya",
+      username: "maya.designs",
+      name: "Maya Chen",
+      profilePicUrl: "https://example.com/maya.jpg"
+    }
+  });
+  const t = await thread("t_profile");
+  await message(t.id, "1784_maya", MessageDirection.IN, "Hi", minutesAgo(1));
+
+  const list = (await app.inject({ method: "GET", url: "/api/conversations" })).json();
+  assert.deepEqual(list.items[0].customer, {
+    senderIgId: "1784_maya",
+    segment: "STRANGER",
+    username: "maya.designs",
+    name: "Maya Chen",
+    profilePicUrl: "https://example.com/maya.jpg"
+  });
+
+  for (const term of ["@maya.d", "MAYA", "chen"]) {
+    const url = `/api/conversations?search=${encodeURIComponent(term)}`;
+    assert.equal((await app.inject({ method: "GET", url })).json().items.length, 1, term);
+    const contacts = `/api/contacts?search=${encodeURIComponent(term)}`;
+    assert.equal((await app.inject({ method: "GET", url: contacts })).json().total, 1, term);
+  }
+});
+
+async function reply(threadId: string, text: string) {
+  return app.inject({
+    method: "POST",
+    url: `/api/conversations/${threadId}/reply`,
+    payload: { text }
+  });
+}
+
+test("a reply in a conversation replaces the pending draft instead of sending twice", async () => {
+  const t = await thread("t_reply_pending");
+  const m = await message(t.id, "cust", MessageDirection.IN, "Price?", minutesAgo(5));
+  const d = await draft(t.id, m.id, DraftStatus.PENDING);
+
+  const response = await reply(t.id, "It's $20 today!");
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().draftId, d.id);
+  assert.deepEqual(sent, [{ to: "cust", text: "It's $20 today!" }]);
+
+  const updated = await prisma.replyDraft.findUniqueOrThrow({ where: { id: d.id } });
+  assert.equal(updated.status, DraftStatus.SENT);
+  assert.equal(updated.finalText, "It's $20 today!");
+});
+
+test("a reply to a message with no draft records a MANUAL draft", async () => {
+  const t = await thread("t_reply_new");
+  const m = await message(t.id, "cust", MessageDirection.IN, "Hello?", minutesAgo(5));
+
+  const response = await reply(t.id, "Hi there");
+  assert.equal(response.statusCode, 200);
+  const created = await prisma.replyDraft.findUniqueOrThrow({ where: { messageId: m.id } });
+  assert.equal(created.source, DraftSource.MANUAL);
+  assert.equal(created.status, DraftStatus.SENT);
+});
+
+test("a reply after the question was answered goes out as a follow-up", async () => {
+  const t = await thread("t_reply_follow");
+  const m = await message(t.id, "cust", MessageDirection.IN, "Price?", minutesAgo(5));
+  await draft(t.id, m.id, DraftStatus.AUTO_SENT, minutesAgo(4));
+
+  const response = await reply(t.id, "PS: we also have it in blue");
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().draftId, null);
+  assert.equal(sent.length, 1);
+
+  const outbound = await prisma.message.findUniqueOrThrow({
+    where: { id: response.json().outboundMessageId },
+    include: { deliveryLogs: true }
+  });
+  assert.equal(outbound.direction, MessageDirection.OUT);
+  assert.equal(outbound.threadId, t.id);
+  assert.equal(outbound.deliveryLogs[0]?.status, "SENT_MANUAL");
+});
+
+test("replies are refused after the 24-hour window, for unknown threads, and when empty", async () => {
+  const t = await thread("t_reply_late");
+  await message(t.id, "cust", MessageDirection.IN, "Old question", minutesAgo(25 * 60));
+
+  assert.equal((await reply(t.id, "Sorry for the wait")).statusCode, 422);
+  assert.equal((await reply("missing", "Hi")).statusCode, 404);
+  assert.equal((await reply(t.id, "   ")).statusCode, 400);
+  assert.equal(sent.length, 0);
+});
+
+test("a failed follow-up is logged and reported as a 502", async () => {
+  const t = await thread("t_reply_fail");
+  const m = await message(t.id, "cust", MessageDirection.IN, "Price?", minutesAgo(5));
+  await draft(t.id, m.id, DraftStatus.REJECTED, minutesAgo(4));
+  failSends = true;
+
+  const response = await reply(t.id, "Hello again");
+  assert.equal(response.statusCode, 502);
+  const logs = await prisma.deliveryLog.findMany({ where: { messageId: m.id } });
+  assert.equal(logs[0]?.status, "ERROR_MANUAL");
 });

@@ -9,7 +9,15 @@ export async function listContacts(
 ): Promise<ContactListResponse> {
   const where: Prisma.ContactWhereInput = {
     ...(query.segment ? { segment: query.segment } : {}),
-    ...(query.search ? { senderIgId: { contains: query.search, mode: "insensitive" } } : {})
+    ...(query.search
+      ? {
+          OR: [
+            { senderIgId: { contains: query.search, mode: "insensitive" } },
+            { username: { contains: query.search.replace(/^@/, ""), mode: "insensitive" } },
+            { name: { contains: query.search, mode: "insensitive" } }
+          ]
+        }
+      : {})
   };
   const after = query.cursor ? decodeKeyCursor(query.cursor) : null;
 
@@ -52,6 +60,9 @@ export async function listContacts(
       return {
         senderIgId: contact.senderIgId,
         segment: contact.segment,
+        username: contact.username,
+        name: contact.name,
+        profilePicUrl: contact.profilePicUrl,
         threadId: last?.threadId ?? null,
         lastMessageAt: last?.receivedAt.toISOString() ?? null
       };

@@ -201,3 +201,69 @@ export async function recoverStuckSends(prisma: PrismaClient, now = new Date()):
   });
   return result.count;
 }
+
+/**
+ * A reply typed in a conversation. It answers the customer's latest message:
+ * - if that message's draft is still waiting (or failed), this text is sent in its place, so the
+ *   inbox and the conversation never send two answers to the same question;
+ * - if the message has no draft yet, a MANUAL draft records the reply;
+ * - if it was already answered, the text goes out as a follow-up message with no draft.
+ * Meta's 24-hour window applies in every case.
+ */
+export async function replyInThread(
+  deps: ReplySenderDeps,
+  threadId: string,
+  text: string,
+  now = new Date()
+): Promise<{ outboundMessageId: string; draftId: string | null }> {
+  const latest = await deps.prisma.message.findFirst({
+    where: { threadId, direction: MessageDirection.IN },
+    orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
+    include: { draft: true }
+  });
+  if (!latest) throw new NotFoundError("Conversation not found");
+
+  if (now.getTime() > replyWindowExpiresAt(latest.receivedAt).getTime()) {
+    throw new WindowClosedError();
+  }
+
+  if (!latest.draft || SENDABLE_STATUSES.includes(latest.draft.status)) {
+    const draft = latest.draft ?? (await draftForManualReply(deps.prisma, latest.id, text));
+    const result = await sendDraft(deps, draft.id, { mode: "manual", text, now });
+    return { outboundMessageId: result.outboundMessageId, draftId: draft.id };
+  }
+
+  let send: Awaited<ReturnType<IgService["sendMessage"]>>;
+  try {
+    send = await deps.ig.sendMessage(latest.senderIgId, text);
+  } catch (error) {
+    deps.logger.error({ error, threadId }, "Follow-up send failed");
+    await deps.prisma.deliveryLog.create({
+      data: { messageId: latest.id, status: "ERROR_MANUAL", error: toErrorMessage(error) }
+    });
+    throw new UpstreamError("Instagram didn't accept the message. Check the logs for details.");
+  }
+
+  const senderIgId = await resolveOutboundSenderId(deps.prisma, deps.env);
+  const outbound = await deps.prisma.message.upsert({
+    where: { igMessageId: send.messageId },
+    update: {},
+    create: {
+      igMessageId: send.messageId,
+      threadId,
+      senderIgId,
+      direction: MessageDirection.OUT,
+      text,
+      receivedAt: now
+    }
+  });
+  await deps.prisma.deliveryLog.create({
+    data: { messageId: outbound.id, status: "SENT_MANUAL", latencyMs: send.latencyMs }
+  });
+  events.emit("message.received", {
+    messageId: outbound.id,
+    threadId,
+    direction: MessageDirection.OUT
+  });
+  return { outboundMessageId: outbound.id, draftId: null };
+}

@@ -33,7 +33,8 @@ export const CONSOLE_CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  // Customer profile pictures come from Instagram's CDNs.
+  "img-src 'self' data: https://*.fbcdn.net https://*.cdninstagram.com",
   "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",

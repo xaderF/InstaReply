@@ -49,3 +49,13 @@ test("the demo seed never overwrites a real business profile", async () => {
     ["My real shop"]
   );
 });
+
+test("demo contacts have made-up profiles, marked as already looked up", async () => {
+  await seedDemoData(prisma);
+  const contacts = await prisma.contact.findMany({ where: { senderIgId: { startsWith: "demo_" } } });
+  assert.ok(contacts.length > 0);
+  for (const contact of contacts) {
+    assert.ok(contact.username, contact.senderIgId);
+    assert.ok(contact.profileFetchedAt, contact.senderIgId);
+  }
+});

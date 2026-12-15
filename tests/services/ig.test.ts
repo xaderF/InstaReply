@@ -109,3 +109,59 @@ test("InstagramGraphService throws and logs when Meta API responds with error", 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("InstagramGraphService.getProfile reads username, name and picture with the token", async () => {
+  const originalFetch = globalThis.fetch;
+  const { logger } = createLoggerMock();
+  let capturedUrl = "";
+  let capturedAuth = "";
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    capturedUrl = String(input);
+    capturedAuth = new Headers(init?.headers).get("authorization") ?? "";
+    return new Response(
+      JSON.stringify({ username: "maya.designs", name: "", profile_pic: "https://pic" }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  }) as typeof fetch;
+
+  try {
+    const service = new InstagramGraphService({
+      accessToken: "test_token",
+      businessAccountId: "ig_biz",
+      logger: logger as never
+    });
+    const profile = await service.getProfile("igsid_42");
+
+    assert.match(capturedUrl, /\/igsid_42\?fields=name%2Cusername%2Cprofile_pic$/);
+    assert.equal(capturedAuth, "Bearer test_token");
+    // Empty strings count as unknown.
+    assert.deepEqual(profile, {
+      username: "maya.designs",
+      name: null,
+      profilePicUrl: "https://pic"
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("InstagramGraphService.getProfile throws on a Meta error", async () => {
+  const originalFetch = globalThis.fetch;
+  const { logger } = createLoggerMock();
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ error: { message: "no permission" } }), {
+      status: 400
+    })) as typeof fetch;
+
+  try {
+    const service = new InstagramGraphService({
+      accessToken: "test_token",
+      businessAccountId: "ig_biz",
+      logger: logger as never
+    });
+    await assert.rejects(service.getProfile("igsid_42"), /Meta Graph API error: 400/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

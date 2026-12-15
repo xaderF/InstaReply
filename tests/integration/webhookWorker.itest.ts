@@ -174,3 +174,85 @@ test("a rule draft is linked to its rule and counted", async () => {
   assert.equal(rule.timesMatched, 1);
   assert.ok(rule.lastMatchedAt);
 });
+
+// ---- profiles ----
+
+test("a new contact's Instagram profile is looked up once, after the reply", async () => {
+  const order: string[] = [];
+  const lookups: string[] = [];
+  const ig: IgService = {
+    async sendMessage() {
+      order.push("send");
+      return { messageId: `out_${Date.now()}_${Math.random()}`, latencyMs: 1 };
+    },
+    async getProfile(id) {
+      order.push("profile");
+      lookups.push(id);
+      return { username: "maya.designs", name: "Maya", profilePicUrl: "https://pic" };
+    }
+  };
+  const worker = createWebhookWorker({
+    env: createTestEnv(),
+    logger: silentLogger,
+    prisma,
+    rules: new DbRulesService(prisma),
+    llm: {
+      generateDraft: async () => ({
+        intent: "general_question",
+        confidence: 0.9,
+        reply: "LLM reply",
+        needs_human_approval: false
+      })
+    },
+    ig
+  });
+
+  await worker(job({ senderId: "maya_id", threadId: "t_maya" }));
+  await worker(job({ senderId: "maya_id", threadId: "t_maya" }));
+
+  assert.deepEqual(lookups, ["maya_id"]);
+  assert.deepEqual(order.slice(0, 2), ["send", "profile"]);
+  const contact = await prisma.contact.findUniqueOrThrow({ where: { senderIgId: "maya_id" } });
+  assert.equal(contact.username, "maya.designs");
+  assert.equal(contact.profilePicUrl, "https://pic");
+  assert.ok(contact.profileFetchedAt);
+});
+
+test("a failed profile lookup doesn't affect the reply and isn't retried right away", async () => {
+  let lookups = 0;
+  const sent: string[] = [];
+  const ig: IgService = {
+    async sendMessage(_to, text) {
+      sent.push(text);
+      return { messageId: `out_${Date.now()}_${Math.random()}`, latencyMs: 1 };
+    },
+    async getProfile() {
+      lookups += 1;
+      throw new Error("permission denied");
+    }
+  };
+  const worker = createWebhookWorker({
+    env: createTestEnv(),
+    logger: silentLogger,
+    prisma,
+    rules: new DbRulesService(prisma),
+    llm: {
+      generateDraft: async () => ({
+        intent: "general_question",
+        confidence: 0.9,
+        reply: "LLM reply",
+        needs_human_approval: false
+      })
+    },
+    ig
+  });
+
+  await worker(job({ senderId: "private_id", threadId: "t_private" }));
+  await worker(job({ senderId: "private_id", threadId: "t_private" }));
+
+  assert.equal(sent.length, 2);
+  assert.equal(lookups, 1);
+  const contact = await prisma.contact.findUniqueOrThrow({ where: { senderIgId: "private_id" } });
+  assert.equal(contact.username, null);
+  assert.ok(contact.profileFetchedAt);
+});

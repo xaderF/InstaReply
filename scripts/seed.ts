@@ -239,6 +239,32 @@ const HISTORY_TOPICS = [
   { text: "Is the tan colour back in stock?", intent: "general_question", ruleId: null }
 ] as const;
 
+/** Made-up Instagram profiles for the demo contacts (what the profile lookup would fill in). */
+const DEMO_PROFILES: Record<string, { username: string; name: string }> = {
+  maya: { username: "maya.makes.things", name: "Maya Chen" },
+  jordan: { username: "jordan_runs", name: "Jordan Lee" },
+  sam: { username: "sam.okafor", name: "Sam Okafor" },
+  priya: { username: "priyaaa.s", name: "Priya Sharma" },
+  alex: { username: "alexbuildsstuff", name: "Alex Rivera" },
+  chris: { username: "chris.studio", name: "Chris Tanaka" },
+  noor: { username: "noor.reads", name: "Noor Haddad" },
+  leo: { username: "leo_on_film", name: "Leo Martin" },
+  camille: { username: "camille.dsgn", name: "Camille Dubois" },
+  dev: { username: "dev.patel", name: "Dev Patel" },
+  ines: { username: "ines.travels", name: "Inês Costa" }
+};
+
+function demoProfile(handle: string, at: Date) {
+  const profile = DEMO_PROFILES[handle];
+  return {
+    username: profile?.username ?? handle,
+    name: profile?.name ?? null,
+    profilePicUrl: null,
+    // Marks the lookup as done, so the worker never asks Meta about a demo ID.
+    profileFetchedAt: at
+  };
+}
+
 /** A tiny seeded random generator, so every run produces the same history. */
 function random(seed: number) {
   let state = seed;
@@ -293,6 +319,7 @@ export async function seedDemoData(
         senderIgId,
         segment: conversation.segment,
         notes: conversation.notes ?? null,
+        ...demoProfile(conversation.handle, now),
         updatedAt: lastActivity
       }
     });
@@ -374,7 +401,11 @@ async function seedHistory(
 
   for (const handle of HISTORY_HANDLES) {
     await prisma.contact.create({
-      data: { senderIgId: `${DEMO_PREFIX}${handle}`, segment: ContactSegment.KNOWN }
+      data: {
+        senderIgId: `${DEMO_PREFIX}${handle}`,
+        segment: ContactSegment.KNOWN,
+        ...demoProfile(handle, now)
+      }
     });
   }
 
