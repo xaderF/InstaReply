@@ -1,9 +1,10 @@
 import { type FormEvent, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useConsoleState, useSetContactSegment } from "../../api/console";
 import { useContacts } from "../../api/contacts";
 import type { ContactSegment } from "../../api/types";
 import { Avatar } from "../../components/domain/Avatar";
+import { SegmentSelect } from "../../components/domain/SegmentSelect";
 import { useToast } from "../../components/toast/ToastProvider";
 import {
   Button,
@@ -16,36 +17,10 @@ import {
 } from "../../components/ui";
 import { formatDateTime, timeAgo } from "../../lib/format";
 import { SEGMENT_DESCRIPTION, SEGMENT_LABEL, SEGMENTS } from "../../lib/labels";
+import { displayName } from "../../lib/people";
 import { useDebounced } from "../../lib/useDebounced";
 import { useNow } from "../../lib/useNow";
 import styles from "./ContactsPage.module.css";
-
-function SegmentSelect({
-  value,
-  onChange,
-  disabled,
-  label
-}: {
-  value: ContactSegment;
-  onChange: (segment: ContactSegment) => void;
-  disabled?: boolean;
-  label: string;
-}) {
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value as ContactSegment)}
-    >
-      {SEGMENTS.map((segment) => (
-        <option key={segment} value={segment}>
-          {SEGMENT_LABEL[segment]}
-        </option>
-      ))}
-    </select>
-  );
-}
 
 function parseSegment(value: string | null): ContactSegment | "" {
   return (SEGMENTS as readonly string[]).includes(value ?? "") ? (value as ContactSegment) : "";
@@ -75,7 +50,10 @@ export function ContactsPage() {
       { senderIgId, segment },
       {
         onSuccess: () => {
-          toast.success(`${senderIgId} is now ${SEGMENT_LABEL[segment]}.`);
+          const contact = items.find((item) => item.senderIgId === senderIgId);
+          toast.success(
+            `${displayName(senderIgId, contact?.username)} is now ${SEGMENT_LABEL[segment]}.`
+          );
           onDone?.();
         },
         onError: toast.error,
@@ -159,7 +137,7 @@ export function ContactsPage() {
             <input
               className={styles.search}
               type="search"
-              placeholder="Search by ID"
+              placeholder="Search by name, @username or ID"
               aria-label="Search contacts"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -197,8 +175,22 @@ export function ContactsPage() {
                   <tr key={contact.senderIgId}>
                     <td>
                       <div className={styles.account}>
-                        <Avatar id={contact.senderIgId} size={28} />
-                        {contact.senderIgId}
+                        <Avatar
+                          id={contact.senderIgId}
+                          src={contact.profilePicUrl}
+                          name={contact.username}
+                          size={28}
+                        />
+                        <div className={styles.names}>
+                          {contact.threadId ? (
+                            <Link to={`/conversations/${contact.threadId}`}>
+                              {displayName(contact.senderIgId, contact.username)}
+                            </Link>
+                          ) : (
+                            <span>{displayName(contact.senderIgId, contact.username)}</span>
+                          )}
+                          {contact.name && <span className="muted">{contact.name}</span>}
+                        </div>
                       </div>
                     </td>
                     <td className="muted" title={formatDateTime(contact.lastMessageAt)}>
@@ -206,7 +198,7 @@ export function ContactsPage() {
                     </td>
                     <td>
                       <SegmentSelect
-                        label={`Segment for ${contact.senderIgId}`}
+                        label={`Segment for ${displayName(contact.senderIgId, contact.username)}`}
                         value={contact.segment}
                         disabled={savingId === contact.senderIgId}
                         onChange={(segment) => save(contact.senderIgId, segment)}

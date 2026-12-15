@@ -90,3 +90,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+.names {
+  display: grid;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.names .muted,
+.names :global(.muted) {
+  font-weight: 400;
+  font-size: var(--text-xs);
+}

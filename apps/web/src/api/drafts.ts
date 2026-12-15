@@ -18,13 +18,14 @@ export const PAGE_SIZE = 20;
 
 type DraftPages = InfiniteData<DraftListResponse, string | null>;
 
-export function useDrafts(status: DraftStatus | undefined) {
+export function useDrafts(status: DraftStatus | undefined, threadId?: string) {
   const refetchInterval = usePollInterval(INBOX_POLL_MS);
   return useInfiniteQuery({
-    queryKey: queryKeys.drafts(status),
+    queryKey: queryKeys.drafts(status, threadId),
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
       if (status) params.set("status", status);
+      if (threadId) params.set("threadId", threadId);
       if (pageParam) params.set("cursor", pageParam);
       return api<DraftListResponse>(`/api/drafts?${params}`, { signal });
     },
@@ -92,11 +93,13 @@ function removeOptimistically(client: QueryClient, draft: DraftView): void {
   });
 }
 
-function refetchInbox(client: QueryClient): Promise<unknown> {
+export function refetchInbox(client: QueryClient): Promise<unknown> {
   return Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.draftsRoot }),
     client.invalidateQueries({ queryKey: queryKeys.draftCounts }),
-    client.invalidateQueries({ queryKey: queryKeys.consoleState })
+    client.invalidateQueries({ queryKey: queryKeys.consoleState }),
+    client.invalidateQueries({ queryKey: queryKeys.threadsRoot }),
+    client.invalidateQueries({ queryKey: queryKeys.conversationsRoot })
   ]);
 }
 

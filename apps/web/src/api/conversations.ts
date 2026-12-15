@@ -1,5 +1,6 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { api } from "./client";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, post } from "./client";
+import { refetchInbox } from "./drafts";
 import { queryKeys } from "./keys";
 import { usePollInterval } from "./live";
 import type { ConversationListResponse, ConversationSummary } from "./types";
@@ -30,5 +31,18 @@ export function useConversation(threadId: string | undefined) {
     queryKey: queryKeys.conversation(threadId ?? ""),
     queryFn: ({ signal }) => api<ConversationSummary>(`/api/conversations/${threadId}`, { signal }),
     enabled: Boolean(threadId)
+  });
+}
+
+/** Send a reply in a conversation (answers, or replaces the draft for, the latest message). */
+export function useReplyInThread(threadId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (text: string) =>
+      post<{ ok: true; outboundMessageId: string; draftId: string | null }>(
+        `/api/conversations/${threadId}/reply`,
+        { text }
+      ),
+    onSettled: () => refetchInbox(client)
   });
 }
