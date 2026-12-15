@@ -24,6 +24,7 @@ export function makeConsoleState(overrides: Partial<ConsoleStateView> = {}): Con
       segmentCounts: { FRIEND: 1, KNOWN: 2, STRANGER: 70, VIP: 4 }
     },
     oauth: { ready: false, startUrl: "/oauth/meta/start", configuredRedirect: null },
+    demo: { enabled: false, simulator: false, resetHours: 0 },
     ...overrides
   };
 }

@@ -12,6 +12,8 @@ import { registerAnalyticsRoutes } from "./routes/analytics";
 import { registerApiRoutes } from "./routes/api";
 import { registerConsoleRoutes } from "./routes/console";
 import { registerConversationRoutes } from "./routes/conversations";
+import { registerDemoRoutes } from "./routes/demo";
+import { startDemoResets } from "./demo/reset";
 import { registerDraftRoutes } from "./routes/drafts";
 import { registerEventRoutes } from "./routes/events";
 import { registerKnowledgeRoutes } from "./routes/knowledge";
@@ -20,7 +22,7 @@ import { registerRuleRoutes } from "./routes/rules";
 import { createWebhookWorker, registerWebhookRoutes } from "./routes/webhook";
 import { AnalyticsService } from "./services/analytics";
 import { encryptLegacyTokens, getConnectedCredentials } from "./services/connection";
-import { InstagramGraphService } from "./services/ig";
+import { DemoIgService, IgService, InstagramGraphService } from "./services/ig";
 import { recoverStuckSends } from "./services/replySender";
 import { KnowledgeService } from "./services/knowledge";
 import { createLlmService } from "./services/llm";
@@ -73,20 +75,22 @@ async function bootstrap(): Promise<void> {
   const rules = new DbRulesService(prisma);
   const knowledge = new KnowledgeService(prisma);
   const analytics = new AnalyticsService(prisma, env.llmPrices);
-  const ig = new InstagramGraphService({
-    accessToken: env.metaAccessToken,
-    businessAccountId: env.metaIgBusinessAccountId,
-    logger: app.log,
-    resolveCredentials: async () => {
-      const connected = await getConnectedCredentials(prisma, env.tokenEncryptionKey);
-      return (
-        connected ?? {
-          accessToken: env.metaAccessToken,
-          businessAccountId: env.metaIgBusinessAccountId
+  const ig: IgService = env.demoMode
+    ? new DemoIgService()
+    : new InstagramGraphService({
+        accessToken: env.metaAccessToken,
+        businessAccountId: env.metaIgBusinessAccountId,
+        logger: app.log,
+        resolveCredentials: async () => {
+          const connected = await getConnectedCredentials(prisma, env.tokenEncryptionKey);
+          return (
+            connected ?? {
+              accessToken: env.metaAccessToken,
+              businessAccountId: env.metaIgBusinessAccountId
+            }
+          );
         }
-      );
-    }
-  });
+      });
 
   queue.start(
     createWebhookWorker({
@@ -121,7 +125,14 @@ async function bootstrap(): Promise<void> {
   registerRuleRoutes(app, { prisma, rules });
   registerAnalyticsRoutes(app, { analytics });
   registerEventRoutes(app);
+  registerDemoRoutes(app, { prisma, env });
   registerOauthRoutes(app, { prisma, env, logger: app.log });
+
+  if (env.demoMode) {
+    app.log.warn("DEMO_MODE is on: replies are simulated and account settings are locked");
+    const stopResets = await startDemoResets(prisma, app.log, env.demoResetHours);
+    app.addHook("onClose", async () => stopResets());
+  }
 
   app.addHook("onClose", async () => {
     await prisma.$disconnect();

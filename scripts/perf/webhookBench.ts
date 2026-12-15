@@ -231,6 +231,8 @@ async function runScenario(scenario: Scenario): Promise<ScenarioResult> {
 
 function createBenchmarkEnv(appSecret: string): Env {
   return {
+    demoMode: false,
+    demoResetHours: 0,
     port: 0,
     databaseUrl: "postgresql://benchmark:benchmark@localhost:5432/benchmark",
     appSecret,

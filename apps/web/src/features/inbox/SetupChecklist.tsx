@@ -16,7 +16,8 @@ export function SetupChecklist() {
   const state = useConsoleState();
   const [dismissed, setDismissed] = useState(() => storage.get(STORAGE_KEYS.setupDismissed));
 
-  if (!state.data || dismissed) return null;
+  // Demo visitors get the demo banner instead.
+  if (!state.data || dismissed || state.data.demo.enabled) return null;
   const { connection, stats } = state.data;
 
   const steps: Step[] = [
@@ -44,7 +45,9 @@ export function SetupChecklist() {
     {
       id: "message",
       title: "Get your first message",
-      hint: "DM your account from another profile, then watch it appear here.",
+      hint: state.data.demo.simulator
+        ? "DM your account from another profile, or use “Simulate a DM”."
+        : "DM your account from another profile, then watch it appear here.",
       to: "/conversations",
       done: stats.messages > 0
     }

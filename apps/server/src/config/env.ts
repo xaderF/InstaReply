@@ -3,7 +3,8 @@ import { z } from "zod";
 
 config();
 
-export const LLM_PROVIDERS = ["openai", "anthropic"] as const;
+/** "none": no AI calls; messages no rule answers get a holding reply and wait for review. */
+export const LLM_PROVIDERS = ["openai", "anthropic", "none"] as const;
 export type LlmProvider = (typeof LLM_PROVIDERS)[number];
 
 const envSchema = z
@@ -26,6 +27,17 @@ const envSchema = z
         (value) => Buffer.from(value, "base64").length === 32,
         "TOKEN_ENCRYPTION_KEY must be 32 bytes, base64-encoded (openssl rand -base64 32)"
       ),
+    // Public demo: one-click sign-in, Instagram sends stubbed out, account settings locked,
+    // demo data reloaded every DEMO_RESET_HOURS (0 = never).
+    DEMO_MODE: z
+      .enum(["true", "false", "1", "0", ""])
+      .default("false")
+      .transform((value) => value === "true" || value === "1"),
+    DEMO_RESET_HOURS: z.coerce
+      .number()
+      .min(0)
+      .max(24 * 7)
+      .default(6),
     LLM_PROVIDER: z.enum(LLM_PROVIDERS).default("openai"),
     OPENAI_API_KEY: z.string().default(""),
     OPENAI_MODEL: z.string().default("gpt-4.1-mini"),
@@ -57,6 +69,10 @@ const envSchema = z
 
 export type Env = {
   isProduction: boolean;
+  /** Public demo deployment (see DEMO_MODE). */
+  demoMode: boolean;
+  /** Hours between demo data reloads; 0 = never. */
+  demoResetHours: number;
   port: number;
   databaseUrl: string;
   appSecret: string;
@@ -86,6 +102,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
 
   return {
     isProduction: parsed.NODE_ENV === "production",
+    demoMode: parsed.DEMO_MODE,
+    demoResetHours: parsed.DEMO_RESET_HOURS,
     port: parsed.PORT,
     databaseUrl: parsed.DATABASE_URL,
     appSecret: parsed.APP_SECRET,

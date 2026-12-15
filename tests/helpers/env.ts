@@ -4,6 +4,8 @@ import { Env } from "../../apps/server/src/config/env";
 export function createTestEnv(overrides: Partial<Env> = {}): Env {
   return {
     isProduction: false,
+    demoMode: false,
+    demoResetHours: 0,
     port: 3000,
     databaseUrl: "postgresql://local/test",
     appSecret: "app_secret",

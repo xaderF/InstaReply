@@ -52,3 +52,15 @@ export class UpstreamError extends AppError {
     super(502, "upstream_failed", message);
   }
 }
+
+export class ForbiddenError extends AppError {
+  constructor(message = "Not allowed") {
+    super(403, "forbidden", message);
+  }
+}
+
+export class RateLimitedError extends AppError {
+  constructor(message = "Too many requests. Try again in a few minutes.") {
+    super(429, "rate_limited", message);
+  }
+}

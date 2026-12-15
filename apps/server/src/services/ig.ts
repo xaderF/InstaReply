@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { FastifyBaseLogger } from "fastify";
 import { GRAPH_BASE_URL, META_REQUEST_TIMEOUT_MS } from "./metaGraph";
 
@@ -124,6 +125,19 @@ export class InstagramGraphService implements IgService {
     return {
       accessToken: this.accessToken,
       businessAccountId: this.businessAccountId
+    };
+  }
+}
+
+/**
+ * Demo mode: pretends to send. Nothing leaves the server; the reply is recorded like a real one.
+ * IDs start with "demo_" so the periodic demo reset clears them.
+ */
+export class DemoIgService implements IgService {
+  async sendMessage(): Promise<SendMessageResult> {
+    return {
+      messageId: `demo_out_${randomUUID()}`,
+      latencyMs: 40 + Math.floor(Math.random() * 60)
     };
   }
 }

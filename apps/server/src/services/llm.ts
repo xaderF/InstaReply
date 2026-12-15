@@ -104,7 +104,19 @@ export function createLlmService(
       return new OpenAiLlmService(env.openaiApiKey, env.openaiModel, logger, record);
     case "anthropic":
       return new AnthropicLlmService(env.anthropicApiKey, env.anthropicModel, logger, record);
+    case "none":
+      return new NoLlmService();
     default:
       throw new Error(`Unsupported LLM provider: ${String(env.llmProvider)}`);
+  }
+}
+
+/**
+ * LLM_PROVIDER=none (e.g. a free demo deployment): no AI calls. Keyword rules still answer;
+ * anything else gets the safe holding reply and waits for a person.
+ */
+export class NoLlmService implements LlmService {
+  async generateDraft(): Promise<LlmDraft> {
+    return { ...FALLBACK_DRAFT };
   }
 }

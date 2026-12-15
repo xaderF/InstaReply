@@ -4,8 +4,8 @@ import type { ConsoleStateView } from "../http/schemas";
 import { getOrCreateInstagramConnection, toConnectionView } from "./connection";
 import { ensureAllPolicies } from "./policy";
 
-/** Everything the console needs on load, except the OAuth settings the route adds. */
-export type ConsoleState = Omit<ConsoleStateView, "oauth">;
+/** Everything the console needs on load, except the OAuth and demo settings the route adds. */
+export type ConsoleState = Omit<ConsoleStateView, "oauth" | "demo">;
 
 type StatsRow = {
   customers: number;

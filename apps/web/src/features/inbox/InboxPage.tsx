@@ -11,6 +11,7 @@ import {
   Spinner
 } from "../../components/ui";
 import { useNow } from "../../lib/useNow";
+import { useSimulator } from "../demo/SimulatorProvider";
 import { DraftCard } from "./DraftCard";
 import styles from "./InboxPage.module.css";
 import { SetupChecklist } from "./SetupChecklist";
@@ -56,6 +57,7 @@ export function InboxPage() {
   const drafts = useDrafts(status);
   const counts = useDraftCounts();
   const now = useNow(30_000);
+  const simulator = useSimulator();
 
   const items = drafts.data?.pages.flatMap((page) => page.items) ?? [];
   const listRef = useRef<HTMLDivElement>(null);
@@ -97,7 +99,18 @@ export function InboxPage() {
       ) : drafts.isError ? (
         <ErrorState error={drafts.error} onRetry={() => drafts.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState title={empty.title} description={empty.description} />
+        <EmptyState
+          title={empty.title}
+          description={empty.description}
+          action={
+            simulator.available &&
+            view !== "failed" && (
+              <Button variant="primary" onClick={simulator.open}>
+                Simulate a DM
+              </Button>
+            )
+          }
+        />
       ) : (
         <div className={styles.list} ref={listRef}>
           {items.map((draft, index) => (

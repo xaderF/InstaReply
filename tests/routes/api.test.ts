@@ -531,3 +531,60 @@ test("GET /oauth/meta/callback records an error when no Instagram account is lin
     await app.close();
   }
 });
+
+// ---- demo mode ----
+
+test("GET /api/app/state says whether this is a demo and whether simulating is allowed", async () => {
+  const cases = [
+    { env: createTestEnv(), demo: { enabled: false, simulator: true, resetHours: 0 } },
+    {
+      env: createTestEnv({ isProduction: true }),
+      demo: { enabled: false, simulator: false, resetHours: 0 }
+    },
+    {
+      env: createTestEnv({ isProduction: true, demoMode: true, demoResetHours: 6 }),
+      demo: { enabled: true, simulator: true, resetHours: 6 }
+    }
+  ];
+  for (const { env, demo } of cases) {
+    const app = await buildApp(createPrismaMock().prisma, env);
+    try {
+      const payload = (await app.inject({ method: "GET", url: "/api/app/state" })).json();
+      assert.deepEqual(payload.demo, demo);
+    } finally {
+      await app.close();
+    }
+  }
+});
+
+test("demo mode locks the Instagram connection (manual, disconnect, OAuth)", async () => {
+  const db = createPrismaMock();
+  const env = createTestEnv({ demoMode: true, metaAppId: "app", metaAppSecret: "secret" });
+  const app = await buildApp(db.prisma, env);
+
+  try {
+    const manual = await app.inject({
+      method: "POST",
+      url: "/api/app/connection/manual",
+      payload: { accessToken: "token", igBusinessAccountId: "ig" }
+    });
+    assert.equal(manual.statusCode, 403);
+    assert.equal(manual.json().error.code, "forbidden");
+    assert.equal(db.connection.accessToken, null, "nothing stored");
+
+    const disconnect = await app.inject({
+      method: "POST",
+      url: "/api/app/connection/disconnect"
+    });
+    assert.equal(disconnect.statusCode, 403);
+
+    const oauth = await app.inject({ method: "GET", url: "/oauth/meta/start" });
+    assert.equal(oauth.statusCode, 302);
+    assert.match(String(oauth.headers.location), /^\/app\/connection\?notice=.*demo/);
+
+    const state = (await app.inject({ method: "GET", url: "/api/app/state" })).json();
+    assert.equal(state.oauth.ready, false);
+  } finally {
+    await app.close();
+  }
+});

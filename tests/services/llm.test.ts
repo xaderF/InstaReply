@@ -302,3 +302,23 @@ test("with no facts written yet, the prompt says so instead of leaving the block
   assert.match(businessContextBlock(""), /hasn't added any facts yet/);
   assert.match(businessContextBlock(undefined), /hasn't added any facts yet/);
 });
+
+test("LLM_PROVIDER=none makes no calls and always asks for a person", async () => {
+  const { createLlmService } = await import("../../apps/server/src/services/llm");
+  const { createTestEnv } = await import("../helpers/env");
+  const recorded: unknown[] = [];
+  const service = createLlmService(
+    createTestEnv({ llmProvider: "none" }),
+    { info() {}, warn() {}, error() {} } as never,
+    (call) => recorded.push(call)
+  );
+
+  const draft = await service.generateDraft({
+    latestMessage: "Do you ship to Canada?",
+    history: [],
+    contactSegment: "STRANGER"
+  });
+  assert.equal(draft.needs_human_approval, true);
+  assert.equal(draft.confidence, 0);
+  assert.equal(recorded.length, 0);
+});

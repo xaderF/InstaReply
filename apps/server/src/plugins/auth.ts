@@ -18,7 +18,7 @@ import { errorBody } from "../http/errorHandler";
 export const SESSION_COOKIE = "ir_session";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
-const PUBLIC_ROUTES = new Set(["/health", "/webhook/instagram", "/login"]);
+const PUBLIC_ROUTES = new Set(["/health", "/webhook/instagram", "/login", "/login/demo"]);
 
 /** The API docs (http/docs.ts) are public; the endpoints they describe are not. */
 const PUBLIC_PREFIXES = ["/docs"];
@@ -27,7 +27,8 @@ const LOGIN_MAX_FAILURES = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
 type AuthOptions = {
-  env: Pick<Env, "adminPassword" | "sessionSecret" | "isProduction">;
+  env: Pick<Env, "adminPassword" | "sessionSecret" | "isProduction"> &
+    Partial<Pick<Env, "demoMode">>;
   now?: () => number;
 };
 
@@ -73,7 +74,25 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
 
     reply
       .type("text/html")
-      .send(renderLoginPage(safeNextPath(request.query.next), request.query.error));
+      .send(renderLoginPage(safeNextPath(request.query.next), request.query.error, env.demoMode));
+  });
+
+  const startSession = (reply: FastifyReply) =>
+    reply.setCookie(SESSION_COOKIE, String(now() + SESSION_TTL_MS), {
+      signed: true,
+      httpOnly: true,
+      sameSite: "lax",
+      secure: env.isProduction,
+      path: "/",
+      maxAge: Math.floor(SESSION_TTL_MS / 1000)
+    });
+
+  // Public demo: anyone can look around without the password. (Account settings are locked
+  // and nothing is sent to Instagram in demo mode; see routes/api.ts and services/ig.ts.)
+  app.post<{ Body: { next?: string } }>("/login/demo", async (request, reply) => {
+    if (!env.demoMode) return reply.code(404).send(errorBody("not_found", "Not found"));
+    startSession(reply);
+    return reply.redirect(safeNextPath(request.body?.next));
   });
 
   app.post<{ Body: { password?: string; next?: string } }>("/login", async (request, reply) => {
@@ -85,7 +104,9 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
       return reply
         .code(429)
         .type("text/html")
-        .send(renderLoginPage(next, "Too many attempts. Try again in a few minutes."));
+        .send(
+          renderLoginPage(next, "Too many attempts. Try again in a few minutes.", env.demoMode)
+        );
     }
 
     if (!safeEqual(request.body?.password ?? "", env.adminPassword)) {
@@ -97,19 +118,14 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
       failedLogins.set(key, current);
       pruneExpired(failedLogins, now());
 
-      return reply.code(401).type("text/html").send(renderLoginPage(next, "Incorrect password."));
+      return reply
+        .code(401)
+        .type("text/html")
+        .send(renderLoginPage(next, "Incorrect password.", env.demoMode));
     }
 
     failedLogins.delete(key);
-    reply.setCookie(SESSION_COOKIE, String(now() + SESSION_TTL_MS), {
-      signed: true,
-      httpOnly: true,
-      sameSite: "lax",
-      secure: env.isProduction,
-      path: "/",
-      maxAge: Math.floor(SESSION_TTL_MS / 1000)
-    });
-
+    startSession(reply);
     return reply.redirect(next);
   });
 
@@ -138,7 +154,16 @@ function safeNextPath(next: string | undefined): string {
   return next;
 }
 
-function renderLoginPage(next: string, error?: string): string {
+function renderLoginPage(next: string, error?: string, demo = false): string {
+  const demoBlock = demo
+    ? `<form method="post" action="/login/demo" class="demo">
+      <h1>InstaReply demo</h1>
+      <p>An Instagram DM assistant with made-up customers. Nothing is sent to Instagram, and the data resets regularly.</p>
+      <input type="hidden" name="next" value="${escapeHtml(next)}" />
+      <button type="submit">Explore the demo</button>
+    </form>
+    <p class="or">or sign in as the owner</p>`
+    : "";
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -168,9 +193,13 @@ function renderLoginPage(next: string, error?: string): string {
         color: #fff; background: linear-gradient(120deg, #7b2ff7, #f63795);
       }
       .error { color: #c83a4b; margin-bottom: 12px; }
+      .stack { display: grid; gap: 14px; justify-items: center; }
+      .or { margin: 0; font-size: 0.9rem; }
     </style>
   </head>
   <body>
+    <div class="stack">
+    ${demoBlock}
     <form method="post" action="/login">
       <h1>InstaReply</h1>
       <p>Sign in to the console.</p>
@@ -180,6 +209,7 @@ function renderLoginPage(next: string, error?: string): string {
       <input id="password" name="password" type="password" autocomplete="current-password" required autofocus />
       <button type="submit">Sign in</button>
     </form>
+    </div>
   </body>
 </html>`;
 }

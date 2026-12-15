@@ -98,6 +98,14 @@ export const consoleStateSchema = z.object({
     ready: z.boolean(),
     startUrl: z.string(),
     configuredRedirect: z.string().nullable()
+  }),
+  demo: z.object({
+    /** A public demo: Instagram sends are simulated and account settings are locked. */
+    enabled: z.boolean(),
+    /** "Simulate a DM" is available (demo mode, or any non-production server). */
+    simulator: z.boolean(),
+    /** Hours between demo data reloads; 0 = never. */
+    resetHours: z.number()
   })
 });
 export type ConsoleStateView = z.infer<typeof consoleStateSchema>;
@@ -476,3 +484,26 @@ export const analyticsSummarySchema = z.object({
   )
 });
 export type AnalyticsSummary = z.infer<typeof analyticsSummarySchema>;
+
+// ---- /api/demo ----
+
+export const simulateBodySchema = z
+  .object({
+    text: required("Message").max(1000),
+    /** Message as this existing contact… */
+    senderIgId: trimmed().min(1).optional(),
+    /** …or as a new made-up customer with this username. */
+    username: trimmed()
+      .regex(/^[a-zA-Z0-9._]{1,30}$/, "Use up to 30 letters, numbers, dots or underscores")
+      .optional()
+  })
+  .refine((body) => Boolean(body.senderIgId) !== Boolean(body.username), {
+    message: "Give either senderIgId or username",
+    path: ["username"]
+  });
+
+export const simulateResponseSchema = z.object({
+  ok: z.literal(true),
+  messageId: z.string(),
+  senderIgId: z.string()
+});

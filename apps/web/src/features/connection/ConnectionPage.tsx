@@ -36,7 +36,7 @@ export function ConnectionPage() {
   if (state.isPending) return <Spinner label="Loading connection" />;
   if (state.isError) return <ErrorState error={state.error} onRetry={() => state.refetch()} />;
 
-  const { connection, oauth } = state.data;
+  const { connection, oauth, demo } = state.data;
   const connected = connection.status === "CONNECTED";
 
   const submitManual = (event: FormEvent) => {
@@ -67,6 +67,13 @@ export function ConnectionPage() {
         description="The Instagram business account InstaReply reads and replies from."
       />
 
+      {demo.enabled && (
+        <p className={styles.demo} role="note">
+          This is a public demo, so connecting an account is turned off. Replies are recorded as if
+          they were sent, but nothing reaches Instagram.
+        </p>
+      )}
+
       <Card title="Connection" actions={<ConnectionBadge status={connection.status} />}>
         <dl className={styles.details}>
           {details.map(([label, value]) => (
@@ -79,74 +86,78 @@ export function ConnectionPage() {
 
         {connection.lastError && <p className={styles.error}>Last error: {connection.lastError}</p>}
 
-        <div className={styles.actions}>
-          {oauth.ready ? (
-            <ButtonLink variant="primary" href={oauth.startUrl}>
-              {connected ? "Reconnect with Meta" : "Connect with Meta"}
-            </ButtonLink>
-          ) : (
-            <p className="muted">
-              To connect with Meta, set <code>META_APP_ID</code> and <code>META_APP_SECRET</code> on
-              the server.
-            </p>
-          )}
-          {connected && (
-            <Button
-              variant="danger"
-              loading={disconnect.isPending}
-              onClick={() => {
-                if (!window.confirm("Disconnect this Instagram account? Replies will stop."))
-                  return;
-                disconnect.mutate(undefined, {
-                  onSuccess: () => toast.show("Instagram account disconnected."),
-                  onError: toast.error
-                });
-              }}
-            >
-              Disconnect
-            </Button>
-          )}
-        </div>
+        {!demo.enabled && (
+          <div className={styles.actions}>
+            {oauth.ready ? (
+              <ButtonLink variant="primary" href={oauth.startUrl}>
+                {connected ? "Reconnect with Meta" : "Connect with Meta"}
+              </ButtonLink>
+            ) : (
+              <p className="muted">
+                To connect with Meta, set <code>META_APP_ID</code> and <code>META_APP_SECRET</code>{" "}
+                on the server.
+              </p>
+            )}
+            {connected && (
+              <Button
+                variant="danger"
+                loading={disconnect.isPending}
+                onClick={() => {
+                  if (!window.confirm("Disconnect this Instagram account? Replies will stop."))
+                    return;
+                  disconnect.mutate(undefined, {
+                    onSuccess: () => toast.show("Instagram account disconnected."),
+                    onError: toast.error
+                  });
+                }}
+              >
+                Disconnect
+              </Button>
+            )}
+          </div>
+        )}
       </Card>
 
-      <details className={styles.manual}>
-        <summary>Connect manually with an access token (for local testing)</summary>
-        <form className={styles.manualForm} onSubmit={submitManual}>
-          <Field label="Access token" hint="Stored encrypted; never shown again.">
-            <input
-              type="password"
-              autoComplete="off"
-              required
-              value={form.accessToken}
-              onChange={(event) => setForm({ ...form, accessToken: event.target.value })}
-            />
-          </Field>
-          <Field label="Instagram business account ID">
-            <input
-              required
-              value={form.igBusinessAccountId}
-              onChange={(event) => setForm({ ...form, igBusinessAccountId: event.target.value })}
-            />
-          </Field>
-          <Field label="Page ID (optional)">
-            <input
-              value={form.pageId}
-              onChange={(event) => setForm({ ...form, pageId: event.target.value })}
-            />
-          </Field>
-          <Field label="Page name (optional)">
-            <input
-              value={form.pageName}
-              onChange={(event) => setForm({ ...form, pageName: event.target.value })}
-            />
-          </Field>
-          <div>
-            <Button type="submit" loading={manual.isPending}>
-              Save connection
-            </Button>
-          </div>
-        </form>
-      </details>
+      {!demo.enabled && (
+        <details className={styles.manual}>
+          <summary>Connect manually with an access token (for local testing)</summary>
+          <form className={styles.manualForm} onSubmit={submitManual}>
+            <Field label="Access token" hint="Stored encrypted; never shown again.">
+              <input
+                type="password"
+                autoComplete="off"
+                required
+                value={form.accessToken}
+                onChange={(event) => setForm({ ...form, accessToken: event.target.value })}
+              />
+            </Field>
+            <Field label="Instagram business account ID">
+              <input
+                required
+                value={form.igBusinessAccountId}
+                onChange={(event) => setForm({ ...form, igBusinessAccountId: event.target.value })}
+              />
+            </Field>
+            <Field label="Page ID (optional)">
+              <input
+                value={form.pageId}
+                onChange={(event) => setForm({ ...form, pageId: event.target.value })}
+              />
+            </Field>
+            <Field label="Page name (optional)">
+              <input
+                value={form.pageName}
+                onChange={(event) => setForm({ ...form, pageName: event.target.value })}
+              />
+            </Field>
+            <div>
+              <Button type="submit" loading={manual.isPending}>
+                Save connection
+              </Button>
+            </div>
+          </form>
+        </details>
+      )}
 
       {oauth.configuredRedirect && (
         <p className={`muted ${styles.redirect}`}>

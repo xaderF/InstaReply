@@ -1,14 +1,12 @@
 /**
- * Fills the database with clearly fake demo data so the console has something to show
- * without connecting a real Instagram account.
- *
- *   npm run seed
+ * Clearly fake demo data, so the console has something to show without connecting a real
+ * Instagram account. Loaded by `npm run seed` (scripts/seed.ts), and on a schedule by a
+ * public demo deployment (DEMO_MODE).
  *
  * Every row it creates uses IDs starting with "demo_". Re-running replaces those rows and
  * leaves everything else alone. The Instagram connection is not touched, so nothing here
  * can cause a real message to be sent.
  */
-import "dotenv/config";
 import {
   ContactSegment,
   DraftSource,
@@ -18,7 +16,7 @@ import {
   MessageDirection,
   PrismaClient
 } from "@prisma/client";
-import { ensureAllPolicies } from "../apps/server/src/services/policy";
+import { ensureAllPolicies } from "../services/policy";
 
 export const DEMO_PREFIX = "demo_";
 
@@ -515,27 +513,4 @@ async function seedHistory(
   }
 
   return messages;
-}
-
-async function main(): Promise<void> {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("Refusing to seed demo data with NODE_ENV=production.");
-  }
-
-  const prisma = new PrismaClient();
-  try {
-    const result = await seedDemoData(prisma);
-    console.log(
-      `Seeded ${result.contacts} demo contacts and ${result.messages} messages. Open /app to see them.`
-    );
-  } finally {
-    await prisma.$disconnect();
-  }
-}
-
-if (require.main === module) {
-  main().catch((error) => {
-    console.error(error);
-    process.exit(1);
-  });
 }

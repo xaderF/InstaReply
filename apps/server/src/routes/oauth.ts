@@ -36,6 +36,9 @@ function redirectWithNotice(reply: FastifyReply, notice: string) {
 
 export function registerOauthRoutes(app: FastifyInstance, deps: OauthRouteDeps): void {
   app.get("/oauth/meta/start", async (request, reply) => {
+    if (deps.env.demoMode) {
+      return redirectWithNotice(reply, "Connecting an account is turned off in the demo.");
+    }
     if (!isOauthConfigured(deps.env)) {
       await markInstagramConnectionError(
         deps.prisma,

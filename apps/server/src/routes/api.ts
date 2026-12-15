@@ -22,6 +22,10 @@ import { loadConsoleState } from "../services/consoleState";
 import { IgService } from "../services/ig";
 import { isOauthConfigured } from "../services/metaOauth";
 import { draftForManualReply, sendDraft } from "../services/replySender";
+import { ForbiddenError } from "../http/errors";
+import { simulatorEnabled } from "./demo";
+
+const DEMO_LOCKED = "Connecting an account is turned off in the demo.";
 
 type ApiRouteDeps = {
   prisma: PrismaClient;
@@ -52,9 +56,14 @@ export function registerApiRoutes(fastify: FastifyInstance, deps: ApiRouteDeps):
       return {
         ...state,
         oauth: {
-          ready: isOauthConfigured(deps.env),
+          ready: isOauthConfigured(deps.env) && !deps.env.demoMode,
           startUrl: "/oauth/meta/start",
           configuredRedirect: deps.env.metaAppRedirectUri.trim() || null
+        },
+        demo: {
+          enabled: deps.env.demoMode,
+          simulator: simulatorEnabled(deps.env),
+          resetHours: deps.env.demoMode ? deps.env.demoResetHours : 0
         }
       };
     }
@@ -71,6 +80,7 @@ export function registerApiRoutes(fastify: FastifyInstance, deps: ApiRouteDeps):
       }
     },
     async (request) => {
+      if (deps.env.demoMode) throw new ForbiddenError(DEMO_LOCKED);
       const { accessToken, igBusinessAccountId, pageId, pageName } = request.body;
       const connection = await upsertConnectedInstagramConnection(
         deps.prisma,
@@ -99,6 +109,7 @@ export function registerApiRoutes(fastify: FastifyInstance, deps: ApiRouteDeps):
       }
     },
     async () => {
+      if (deps.env.demoMode) throw new ForbiddenError(DEMO_LOCKED);
       const connection = await disconnectInstagramConnection(deps.prisma);
       return { ok: true as const, connection: toConnectionView(connection) };
     }

@@ -29,7 +29,8 @@ export async function registerApiDocs(app: FastifyInstance): Promise<void> {
         { name: "inbox", description: "Drafted replies waiting for a decision" },
         { name: "conversations", description: "Conversation threads and manual replies" },
         { name: "contacts", description: "People who have messaged, and their segments" },
-        { name: "console", description: "Connection, contacts and reply policies" }
+        { name: "console", description: "Connection, contacts and reply policies" },
+        { name: "demo", description: "Simulated messages (demo and non-production servers)" }
       ],
       components: {
         securitySchemes: {

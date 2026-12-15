@@ -10,3 +10,4 @@ export { Spinner } from "./Spinner";
 export { Switch } from "./Switch";
 export { ChipInput } from "./ChipInput";
 export { Meter } from "./Meter";
+export { Dialog } from "./Dialog";

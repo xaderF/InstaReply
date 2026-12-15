@@ -3,6 +3,8 @@ import { NavLink, Outlet } from "react-router";
 import { useConsoleState } from "../../api/console";
 import { useDraftCounts } from "../../api/drafts";
 import { LiveUpdatesProvider, useLiveStatus } from "../../api/live";
+import { DemoBanner } from "../../features/demo/DemoBanner";
+import { SimulatorProvider, useSimulator } from "../../features/demo/SimulatorProvider";
 import { ConnectionBadge } from "../domain/badges";
 import styles from "./AppShell.module.css";
 
@@ -12,7 +14,9 @@ type NavGroup = { label: string; items: NavItem[] };
 export function AppShell() {
   return (
     <LiveUpdatesProvider>
-      <Shell />
+      <SimulatorProvider>
+        <Shell />
+      </SimulatorProvider>
     </LiveUpdatesProvider>
   );
 }
@@ -37,6 +41,7 @@ function LiveIndicator() {
 function Shell() {
   const counts = useDraftCounts();
   const state = useConsoleState();
+  const simulator = useSimulator();
   const needsAttention = (counts.data?.pending ?? 0) + (counts.data?.failed ?? 0);
 
   // "(3) InstaReply" in the tab, so waiting drafts are visible from other tabs.
@@ -113,6 +118,11 @@ function Shell() {
 
         <div className={styles.footer}>
           <LiveIndicator />
+          {simulator.available && (
+            <button type="button" className={styles.simulate} onClick={simulator.open}>
+              ✦ Simulate a DM
+            </button>
+          )}
           {state.data && <ConnectionBadge status={state.data.connection.status} />}
           <form method="post" action="/logout">
             <button type="submit" className={styles.signOut}>
@@ -124,6 +134,7 @@ function Shell() {
 
       <main className={styles.main}>
         <div className={styles.content}>
+          <DemoBanner />
           <Outlet />
         </div>
       </main>
