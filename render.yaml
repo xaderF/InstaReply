@@ -1,0 +1,41 @@
+# One-click public demo on Render (https://render.com/docs/blueprint-spec).
+# New → Blueprint → pick this repo. It runs the Docker image in DEMO_MODE with its own Postgres:
+# one-click sign-in, simulated DMs, nothing sent to Instagram, demo data reloaded every 6 hours.
+databases:
+  - name: instareply-db
+    plan: free
+    databaseName: instareply
+    user: instareply
+
+services:
+  - type: web
+    name: instareply-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: instareply-db
+          property: connectionString
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_RESET_HOURS
+        value: "6"
+      # No AI key needed: keyword rules answer, everything else waits for review.
+      # Set LLM_PROVIDER=openai or anthropic plus its key to see AI drafts.
+      - key: LLM_PROVIDER
+        value: none
+      # Generated values are random, base64-encoded 256-bit strings.
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      - key: APP_SECRET
+        generateValue: true
+      - key: META_VERIFY_TOKEN
+        generateValue: true

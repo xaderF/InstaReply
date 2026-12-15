@@ -43,7 +43,10 @@ test("a VIP's refund request is held; editing and sending it from the conversati
 }) => {
   await enterDemo(page);
 
-  await page.getByRole("button", { name: /Simulate a DM/ }).first().click();
+  await page
+    .getByRole("button", { name: /Simulate a DM/ })
+    .first()
+    .click();
   const dialog = page.getByRole("dialog", { name: "Simulate a DM" });
   await dialog.getByRole("radio", { name: "Existing contact" }).click();
   await dialog.getByRole("combobox").selectOption({ label: "@jordan_runs · VIP" });
