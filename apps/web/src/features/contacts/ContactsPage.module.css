@@ -9,9 +9,48 @@
   display: grid;
   gap: 2px;
   padding: var(--space-3) var(--space-4);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--surface-muted);
+  color: inherit;
+  font: inherit;
   font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.segment:hover {
+  border-color: var(--border-strong);
+}
+
+.segment[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.segmentHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.segmentCount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.listActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 
 .addForm {

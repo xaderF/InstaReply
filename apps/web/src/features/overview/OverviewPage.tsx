@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { useConsoleState } from "../../api/console";
+import { useConversations } from "../../api/conversations";
 import { useDraftCounts } from "../../api/drafts";
 import { Avatar } from "../../components/domain/Avatar";
 import { ConnectionBadge, SegmentBadge } from "../../components/domain/badges";
@@ -11,13 +12,14 @@ import styles from "./OverviewPage.module.css";
 export function OverviewPage() {
   const state = useConsoleState();
   const counts = useDraftCounts();
+  const conversations = useConversations("", 10);
   const now = useNow(60_000);
 
   if (state.isPending) return <Spinner label="Loading overview" />;
   if (state.isError) return <ErrorState error={state.error} onRetry={() => state.refetch()} />;
 
-  const { connection, accountSummaries, contacts } = state.data;
-  const autoReplied = accountSummaries.filter((s) => s.lastAutomatedReplyAt).length;
+  const { connection, stats } = state.data;
+  const recent = conversations.data?.pages[0]?.items ?? [];
 
   return (
     <>
@@ -36,8 +38,8 @@ export function OverviewPage() {
         </Link>
         <div className={styles.stat}>
           <span className={styles.statLabel}>People who messaged</span>
-          <span className={styles.statValue}>{accountSummaries.length}</span>
-          <span className={styles.statHint}>{autoReplied} got an automatic reply</span>
+          <span className={styles.statValue}>{stats.customers}</span>
+          <span className={styles.statHint}>{stats.messages} messages in total</span>
         </div>
         <Link to="/connection" className={`${styles.stat} ${styles.statLink}`}>
           <span className={styles.statLabel}>Instagram</span>
@@ -45,17 +47,21 @@ export function OverviewPage() {
             <ConnectionBadge status={connection.status} />
           </span>
           <span className={styles.statHint}>
-            {connection.pageName ?? `${contacts.length} contacts saved`}
+            {connection.pageName ?? "Open connection settings"}
           </span>
         </Link>
       </div>
 
       <Card
         title="Recent conversations"
-        description="Everyone who has messaged you, most recent first."
-        flush={accountSummaries.length > 0}
+        description="The 10 most recent conversations."
+        flush={recent.length > 0}
       >
-        {accountSummaries.length === 0 ? (
+        {conversations.isPending ? (
+          <Spinner label="Loading conversations" />
+        ) : conversations.isError ? (
+          <ErrorState error={conversations.error} onRetry={() => conversations.refetch()} />
+        ) : recent.length === 0 ? (
           <EmptyState
             icon="✉"
             title="No messages yet"
@@ -72,26 +78,24 @@ export function OverviewPage() {
               </tr>
             </thead>
             <tbody>
-              {accountSummaries.map((summary) => (
-                <tr key={summary.senderIgId}>
+              {recent.map((summary) => (
+                <tr key={summary.threadId}>
                   <td>
                     <div className={styles.account}>
-                      <Avatar id={summary.senderIgId} size={28} />
-                      <span className={styles.accountName}>{summary.senderIgId}</span>
-                      <SegmentBadge segment={summary.segment} />
+                      <Avatar id={summary.customer.senderIgId} size={28} />
+                      <span className={styles.accountName}>{summary.customer.senderIgId}</span>
+                      <SegmentBadge segment={summary.customer.segment} />
                     </div>
                   </td>
                   <td>
-                    <div className={styles.lastMessage}>{summary.lastInboundText || "—"}</div>
-                    <div className="muted" title={formatDateTime(summary.lastInboundAt)}>
-                      {timeAgo(summary.lastInboundAt, now)}
+                    <div className={styles.lastMessage}>{summary.lastMessage.text || "—"}</div>
+                    <div className="muted" title={formatDateTime(summary.lastMessage.at)}>
+                      {timeAgo(summary.lastMessage.at, now)}
                     </div>
                   </td>
                   <td>{summary.inboundCount}</td>
-                  <td title={formatDateTime(summary.lastAutomatedReplyAt)}>
-                    {summary.lastAutomatedReplyAt
-                      ? timeAgo(summary.lastAutomatedReplyAt, now)
-                      : "—"}
+                  <td title={formatDateTime(summary.lastAutoReplyAt)}>
+                    {summary.lastAutoReplyAt ? timeAgo(summary.lastAutoReplyAt, now) : "—"}
                   </td>
                 </tr>
               ))}

@@ -11,6 +11,7 @@ import { InMemoryQueue } from "./queue/inMemoryQueue";
 import { registerAnalyticsRoutes } from "./routes/analytics";
 import { registerApiRoutes } from "./routes/api";
 import { registerConsoleRoutes } from "./routes/console";
+import { registerConversationRoutes } from "./routes/conversations";
 import { registerDraftRoutes } from "./routes/drafts";
 import { registerEventRoutes } from "./routes/events";
 import { registerKnowledgeRoutes } from "./routes/knowledge";
@@ -115,6 +116,7 @@ async function bootstrap(): Promise<void> {
   await registerConsoleRoutes(app, { cacheIndex: env.isProduction });
   registerApiRoutes(app, { prisma, ig, env, logger: app.log });
   registerDraftRoutes(app, { prisma, ig, env, logger: app.log, rules, llm, knowledge });
+  registerConversationRoutes(app, { prisma });
   registerKnowledgeRoutes(app, { prisma, knowledge });
   registerRuleRoutes(app, { prisma, rules });
   registerAnalyticsRoutes(app, { analytics });

@@ -1,5 +1,6 @@
 import type { DraftStatus } from "./types";
 
+
 /** Every React Query cache key in one place, so invalidation can't miss one. */
 export const queryKeys = {
   consoleState: ["console-state"] as const,
@@ -8,6 +9,11 @@ export const queryKeys = {
   draftCounts: ["draft-counts"] as const,
   threadsRoot: ["thread"] as const,
   thread: (threadId: string) => ["thread", threadId] as const,
+  contactsRoot: ["contacts"] as const,
+  contacts: (search: string, segment: string) => ["contacts", search, segment] as const,
+  conversationsRoot: ["conversations"] as const,
+  conversations: (search: string) => ["conversations", "list", search] as const,
+  conversation: (threadId: string) => ["conversations", "one", threadId] as const,
   knowledge: ["knowledge"] as const,
   businessProfile: ["business-profile"] as const,
   rules: ["rules"] as const,

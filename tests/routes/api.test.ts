@@ -85,6 +85,18 @@ function createPrismaMock() {
   const deliveryLogs: Array<{ messageId: string; status: string; error?: string | null }> = [];
 
   const prisma = {
+    // loadConsoleStats: one row of counts.
+    $queryRaw: async () => [
+      {
+        customers: 1,
+        messages: messages.size,
+        knowledgeEntries: 0,
+        FRIEND: 0,
+        KNOWN: 0,
+        STRANGER: contacts.size,
+        VIP: 0
+      }
+    ],
     instagramConnection: {
       findFirst: async (): Promise<ConnectionRecord | null> => connection,
       create: async (): Promise<ConnectionRecord> => connection,
@@ -233,9 +245,12 @@ test("GET /api/app/state returns console data without the access token", async (
     assert.equal(payload.connection.accessToken, undefined);
     assert.equal(payload.connection.hasAccessToken, true);
     assert.ok(Array.isArray(payload.policies));
-    assert.ok(Array.isArray(payload.contacts));
-    assert.ok(Array.isArray(payload.messages));
-    assert.ok(Array.isArray(payload.accountSummaries));
+    assert.equal(payload.stats.customers, 1);
+    assert.equal(payload.stats.messages, 1);
+    assert.deepEqual(payload.stats.segmentCounts, { FRIEND: 0, KNOWN: 0, STRANGER: 0, VIP: 0 });
+    // The old sampled lists are gone: pages use /api/contacts and /api/conversations.
+    assert.equal(payload.contacts, undefined);
+    assert.equal(payload.accountSummaries, undefined);
     assert.ok(payload.oauth);
   } finally {
     await app.close();

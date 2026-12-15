@@ -71,33 +71,25 @@ export const contactViewSchema = z.object({
 });
 export type ContactView = z.infer<typeof contactViewSchema>;
 
-export const consoleMessageViewSchema = z.object({
-  id: z.string(),
-  senderIgId: z.string(),
-  segment: contactSegmentSchema,
-  text: z.string(),
-  intent: z.string().nullable(),
-  confidence: z.number().nullable(),
-  suggestedReply: z.string().nullable(),
-  needsHumanApproval: z.boolean(),
-  receivedAt: isoDate
-});
-
-export const accountSummaryViewSchema = z.object({
-  senderIgId: z.string(),
-  segment: contactSegmentSchema,
-  inboundCount: z.number(),
-  lastInboundAt: isoDate,
-  lastInboundText: z.string(),
-  lastAutomatedReplyAt: isoDate.nullable()
+export const segmentCountsSchema = z.object({
+  FRIEND: z.number(),
+  KNOWN: z.number(),
+  STRANGER: z.number(),
+  VIP: z.number()
 });
 
 export const consoleStateSchema = z.object({
   connection: connectionViewSchema,
   policies: z.array(policyViewSchema),
-  contacts: z.array(contactViewSchema),
-  messages: z.array(consoleMessageViewSchema),
-  accountSummaries: z.array(accountSummaryViewSchema),
+  /** Totals computed in SQL over every row (not a recent sample). */
+  stats: z.object({
+    /** Distinct people who have messaged the account. */
+    customers: z.number(),
+    /** Contacts per segment. */
+    segmentCounts: segmentCountsSchema,
+    knowledgeEntries: z.number(),
+    messages: z.number()
+  }),
   oauth: z.object({
     ready: z.boolean(),
     startUrl: z.string(),
@@ -149,6 +141,63 @@ export const sendResponseSchema = z.object({
   draftId: z.string(),
   outboundMessageId: z.string()
 });
+
+// ---- /api/contacts and /api/conversations ----
+
+const listLimit = (fallback: number) => z.coerce.number().int().min(1).max(100).default(fallback);
+
+export const contactListQuerySchema = z.object({
+  search: trimmed().max(100).optional(),
+  segment: contactSegmentSchema.optional(),
+  limit: listLimit(50),
+  cursor: z.string().min(1).optional()
+});
+export type ContactListQuery = z.infer<typeof contactListQuerySchema>;
+
+export const contactListItemSchema = contactViewSchema.extend({
+  /** The contact's most recent conversation, if they've messaged. */
+  threadId: z.string().nullable(),
+  lastMessageAt: isoDate.nullable()
+});
+export type ContactListItem = z.infer<typeof contactListItemSchema>;
+
+export const contactListResponseSchema = z.object({
+  items: z.array(contactListItemSchema),
+  /** How many contacts match the filters, across every page. */
+  total: z.number(),
+  nextCursor: z.string().nullable()
+});
+export type ContactListResponse = z.infer<typeof contactListResponseSchema>;
+
+export const conversationListQuerySchema = z.object({
+  search: trimmed().max(100).optional(),
+  limit: listLimit(30),
+  cursor: z.string().min(1).optional()
+});
+export type ConversationListQuery = z.infer<typeof conversationListQuerySchema>;
+
+export const conversationSummarySchema = z.object({
+  threadId: z.string(),
+  customer: contactViewSchema,
+  lastMessage: z.object({
+    text: z.string(),
+    direction: z.enum(MessageDirection),
+    at: isoDate
+  }),
+  inboundCount: z.number(),
+  lastInboundAt: isoDate,
+  /** The last reply sent automatically (not manual sends or messages typed in Instagram). */
+  lastAutoReplyAt: isoDate.nullable(),
+  /** Drafts in this thread waiting for a person (pending or failed). */
+  needsReview: z.number()
+});
+export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
+
+export const conversationListResponseSchema = z.object({
+  items: z.array(conversationSummarySchema),
+  nextCursor: z.string().nullable()
+});
+export type ConversationListResponse = z.infer<typeof conversationListResponseSchema>;
 
 // ---- /api/drafts and /api/threads ----
 
