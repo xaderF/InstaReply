@@ -7,6 +7,7 @@ export function createTestEnv(overrides: Partial<Env> = {}): Env {
     demoMode: false,
     demoResetHours: 0,
     queueDriver: "memory",
+    metricsToken: "",
     port: 3000,
     databaseUrl: "postgresql://local/test",
     appSecret: "app_secret",

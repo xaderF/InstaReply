@@ -22,7 +22,13 @@ export type SimulateInput = {
  * signature check → queue → worker → rules/AI → policy → inbox (and live updates).
  */
 export async function simulateIncomingDm(
-  deps: { prisma: PrismaClient; app: FastifyInstance; appSecret: string },
+  deps: {
+    prisma: PrismaClient;
+    app: FastifyInstance;
+    appSecret: string;
+    /** The "Simulate" request's ID, so the message's logs share it. */
+    requestId?: string;
+  },
   input: SimulateInput,
   now = new Date()
 ): Promise<{ messageId: string; senderIgId: string }> {
@@ -52,7 +58,11 @@ export async function simulateIncomingDm(
   const response = await deps.app.inject({
     method: "POST",
     url: "/webhook/instagram",
-    headers: { "content-type": "application/json", "x-hub-signature-256": `sha256=${signature}` },
+    headers: {
+      "content-type": "application/json",
+      "x-hub-signature-256": `sha256=${signature}`,
+      ...(deps.requestId ? { "x-request-id": deps.requestId } : {})
+    },
     payload: body
   });
   if (response.statusCode !== 200) {

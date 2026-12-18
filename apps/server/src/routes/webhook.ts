@@ -10,6 +10,7 @@ import {
 import { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { Env } from "../config/env";
 import { errorBody } from "../http/errorHandler";
+import { metrics } from "../observability/metrics";
 import { IgService } from "../services/ig";
 import { LlmService } from "../services/llm";
 import { buildHistory } from "../services/conversationContext";
@@ -82,6 +83,7 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRouteDe
       const rawBody = String((request as { rawBody?: string }).rawBody ?? "");
 
       if (!verifySignature(rawBody, signature, deps.env.appSecret)) {
+        metrics.webhookEvents.inc({ result: "invalid_signature" });
         return reply.code(401).send(errorBody("invalid_signature", "Invalid signature"));
       }
 
@@ -92,16 +94,22 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRouteDe
       // delivery later, and dedupe keys stop the retry from adding jobs twice.
       try {
         for (const job of jobs) {
-          await deps.queue.enqueue({ ...job, rawPayload: payload });
+          await deps.queue.enqueue({ ...job, rawPayload: payload, traceId: request.id });
         }
       } catch (error) {
-        deps.logger.error({ error }, "Couldn't queue webhook jobs");
+        metrics.webhookEvents.inc({ result: "unavailable" });
+        request.log.error({ error }, "Couldn't queue webhook jobs");
         return reply
           .code(503)
           .send(errorBody("unavailable", "Couldn't accept the event right now; retry later"));
       }
 
-      deps.logger.info({ queuedJobs: jobs.length }, "Webhook accepted");
+      metrics.webhookEvents.inc({ result: "accepted" });
+      metrics.webhookMessages.inc({}, jobs.length);
+      request.log.info(
+        { queuedJobs: jobs.length, igMessageIds: jobs.map((job) => job.messageId) },
+        "Webhook accepted"
+      );
       return reply.code(200).send({ ok: true });
     }
   );
@@ -112,8 +120,15 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRouteDe
  * webhooks, and the queue retries failed jobs): each step checks what an earlier run already
  * did and carries on from there instead of skipping or repeating it.
  */
-export function createWebhookWorker(deps: WorkerDeps) {
+export function createWebhookWorker(baseDeps: WorkerDeps) {
   return async (job: ParsedWebhookJob): Promise<void> => {
+    // Every log line from this message (drafting, sending, AI calls) carries its trace ID.
+    // (Minimal test loggers have no child(); they just get the plain logger.)
+    const logger =
+      typeof baseDeps.logger.child === "function"
+        ? baseDeps.logger.child({ traceId: job.traceId, igMessageId: job.messageId })
+        : baseDeps.logger;
+    const deps = { ...baseDeps, logger };
     const receivedAt = Number.isFinite(job.timestamp) ? new Date(job.timestamp) : new Date();
 
     await onceMoreIfRaced(() =>
@@ -206,13 +221,14 @@ export function createWebhookWorker(deps: WorkerDeps) {
       return;
     }
     events.emit("draft.created", { draftId: draft.id, threadId: thread.id, status: draft.status });
+    metrics.drafts.inc({ source: draft.source, decision: holdReason ? "held" : "auto_send" });
     if (generated.rule) await deps.rules.recordMatch(generated.rule.id);
 
-    if (holdReason) {
-      deps.logger.info({ draftId: draft.id, holdReason }, "Draft held for approval");
-    } else {
-      await autoSend(deps, draft.id);
-    }
+    deps.logger.info(
+      { draftId: draft.id, source: draft.source, holdReason },
+      holdReason ? "Reply drafted and held for approval" : "Reply drafted; sending automatically"
+    );
+    if (!holdReason) await autoSend(deps, draft.id);
 
     // After the reply, so a slow profile lookup never delays it.
     await ensureContactProfile(deps, contact);
@@ -222,6 +238,7 @@ export function createWebhookWorker(deps: WorkerDeps) {
 async function autoSend(deps: WorkerDeps, draftId: string): Promise<void> {
   try {
     await sendDraft(deps, draftId, { mode: "auto" });
+    deps.logger.info({ draftId }, "Reply sent automatically");
   } catch (error) {
     // sendDraft already marked the draft FAILED and logged the attempt; it shows in the inbox.
     deps.logger.error({ error, draftId }, "Auto-send failed");

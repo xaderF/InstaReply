@@ -7,7 +7,9 @@ import formbody from "@fastify/formbody";
 import rawBody from "fastify-raw-body";
 import type { Env } from "../../apps/server/src/config/env";
 import { InMemoryQueue } from "../../apps/server/src/queue/inMemoryQueue";
-import { registerWebhookRoutes } from "../../apps/server/src/routes/webhook";
+import { PostgresJobQueue } from "../../apps/server/src/queue/postgresQueue";
+import { registerWebhookRoutes, type WebhookQueue } from "../../apps/server/src/routes/webhook";
+import { createTestPrisma, resetDatabase } from "../../tests/integration/db";
 import type { ParsedWebhookJob } from "../../apps/server/src/types/meta";
 
 type Scenario = {
@@ -21,6 +23,7 @@ type Scenario = {
 
 type ScenarioResult = {
   name: string;
+  queue: QueueKind;
   requests: number;
   concurrency: number;
   queueConcurrency: number;
@@ -46,8 +49,12 @@ type LatencyStats = {
   avg: number;
 };
 
+type QueueKind = "memory" | "postgres";
+
 type CliArgs = {
   preset: "quick" | "resume";
+  /** "postgres": the durable queue, as in production (needs the local test database). */
+  queue: QueueKind;
   out?: string;
   single?: Scenario;
 };
@@ -98,7 +105,7 @@ async function main(): Promise<void> {
 
   for (const scenario of scenarios) {
     console.log(`Running scenario "${scenario.name}"...`);
-    const result = await runScenario(scenario);
+    const result = await runScenario(scenario, args.queue);
     results.push(result);
 
     console.log(
@@ -115,6 +122,7 @@ async function main(): Promise<void> {
   const report = {
     generatedAt: new Date().toISOString(),
     preset: args.single ? "custom" : args.preset,
+    queue: args.queue,
     results
   };
 
@@ -129,22 +137,16 @@ async function main(): Promise<void> {
   }
 }
 
-async function runScenario(scenario: Scenario): Promise<ScenarioResult> {
+async function runScenario(scenario: Scenario, kind: QueueKind): Promise<ScenarioResult> {
   const appSecret = "benchmark_app_secret";
   let processedJobs = 0;
-  const queue = new InMemoryQueue<ParsedWebhookJob>({
-    concurrency: scenario.queueConcurrency,
-    onError: () => {
-      // Intentionally empty for benchmark harness.
-    }
-  });
-
-  queue.start(async () => {
+  const work = async () => {
     if (scenario.workerDelayMs > 0) {
       await sleep(scenario.workerDelayMs);
     }
     processedJobs += 1;
-  });
+  };
+  const { queue, close } = await createQueue(kind, scenario, work);
 
   const app = Fastify({ logger: false });
   await app.register(formbody);
@@ -206,12 +208,14 @@ async function runScenario(scenario: Scenario): Promise<ScenarioResult> {
   const finishedAt = performance.now();
 
   await app.close();
+  await close();
 
   const dispatchDurationMs = dispatchedAt - startedAt;
   const totalDurationMs = finishedAt - startedAt;
 
   return {
     name: scenario.name,
+    queue: kind,
     requests: scenario.requests,
     concurrency: scenario.concurrency,
     queueConcurrency: scenario.queueConcurrency,
@@ -229,11 +233,52 @@ async function runScenario(scenario: Scenario): Promise<ScenarioResult> {
   };
 }
 
+/**
+ * The queue the webhook hands jobs to. "postgres" stores every job before acknowledging,
+ * exactly like production (same dedupe keys), so ACK latency includes that INSERT.
+ */
+async function createQueue(
+  kind: QueueKind,
+  scenario: Scenario,
+  work: () => Promise<void>
+): Promise<{ queue: WebhookQueue; close: () => Promise<void> }> {
+  if (kind === "memory") {
+    const queue = new InMemoryQueue<ParsedWebhookJob>({
+      concurrency: scenario.queueConcurrency,
+      onError: () => {
+        // Intentionally empty for benchmark harness.
+      }
+    });
+    queue.start(work);
+    return { queue, close: async () => {} };
+  }
+
+  const prisma = createTestPrisma();
+  await resetDatabase(prisma);
+  const silent = { info() {}, warn() {}, error() {} } as never;
+  const jobs = new PostgresJobQueue(prisma, silent, {
+    concurrency: scenario.queueConcurrency,
+    pollIntervalMs: 50
+  });
+  jobs.start({ "webhook.message": work, "connection.refreshToken": async () => {} });
+  return {
+    queue: {
+      enqueue: (job) =>
+        jobs.enqueue("webhook.message", job, { dedupeKey: `webhook.message:${job.messageId}` })
+    },
+    close: async () => {
+      await jobs.stop();
+      await prisma.$disconnect();
+    }
+  };
+}
+
 function createBenchmarkEnv(appSecret: string): Env {
   return {
     demoMode: false,
     demoResetHours: 0,
     queueDriver: "memory",
+    metricsToken: "",
     port: 0,
     databaseUrl: "postgresql://benchmark:benchmark@localhost:5432/benchmark",
     appSecret,
@@ -367,7 +412,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 function parseArgs(argv: string[]): CliArgs {
-  const base: CliArgs = { preset: "quick" };
+  const base: CliArgs = { preset: "quick", queue: "memory" };
   let custom: Partial<Scenario> | undefined;
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -381,6 +426,14 @@ function parseArgs(argv: string[]): CliArgs {
           i += 1;
         } else {
           throw new Error("--preset must be quick or resume");
+        }
+        break;
+      case "--queue":
+        if (value === "memory" || value === "postgres") {
+          base.queue = value;
+          i += 1;
+        } else {
+          throw new Error("--queue must be memory or postgres");
         }
         break;
       case "--out":

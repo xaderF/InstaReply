@@ -1,3 +1,4 @@
+import { hasMetricsToken } from "../observability/http";
 import cookie from "@fastify/cookie";
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Env } from "../config/env";
@@ -28,7 +29,7 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
 type AuthOptions = {
   env: Pick<Env, "adminPassword" | "sessionSecret" | "isProduction"> &
-    Partial<Pick<Env, "demoMode">>;
+    Partial<Pick<Env, "demoMode" | "metricsToken">>;
   now?: () => number;
 };
 
@@ -54,6 +55,13 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
     const route = request.routeOptions.url;
     if (route && isPublicRoute(route)) return;
     if (isAuthenticated(request)) return;
+    // Metrics scrapers can't sign in; they present METRICS_TOKEN instead.
+    if (
+      route === "/metrics" &&
+      hasMetricsToken(request.headers.authorization, env.metricsToken ?? "")
+    ) {
+      return;
+    }
 
     if (request.url.startsWith("/api/")) {
       return reply.code(401).send(errorBody("unauthorized", "Not signed in"));

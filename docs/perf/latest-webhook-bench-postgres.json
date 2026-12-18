@@ -1,0 +1,82 @@
+{
+  "generatedAt": "2026-12-15T03:32:17.192Z",
+  "preset": "resume",
+  "queue": "postgres",
+  "results": [
+    {
+      "name": "baseline",
+      "queue": "postgres",
+      "requests": 500,
+      "concurrency": 25,
+      "queueConcurrency": 1,
+      "workerDelayMs": 0,
+      "successes": 500,
+      "failures": 0,
+      "successRate": 1,
+      "ackLatencyMs": {
+        "min": 2.627999999999929,
+        "p50": 6.784125000000017,
+        "p95": 30.821862499999956,
+        "p99": 48.41190208000009,
+        "max": 61.115375000000085,
+        "avg": 8.882056414
+      },
+      "dispatchDurationMs": 187.44450000000006,
+      "totalDurationMs": 427.00466600000004,
+      "queueDrainAfterDispatchMs": 239.56016599999998,
+      "ackThroughputRps": 2667.4562337118446,
+      "fullyProcessed": true,
+      "processedJobs": 500
+    },
+    {
+      "name": "burst",
+      "queue": "postgres",
+      "requests": 2000,
+      "concurrency": 100,
+      "queueConcurrency": 1,
+      "workerDelayMs": 0,
+      "successes": 2000,
+      "failures": 0,
+      "successRate": 1,
+      "ackLatencyMs": {
+        "min": 2.947791999999936,
+        "p50": 13.876958000000059,
+        "p95": 151.16201694999995,
+        "p99": 332.50490508999985,
+        "max": 357.85183299999994,
+        "avg": 26.07244576850001
+      },
+      "dispatchDurationMs": 528.834709,
+      "totalDurationMs": 1387.717542,
+      "queueDrainAfterDispatchMs": 858.8828330000001,
+      "ackThroughputRps": 3781.9000265355126,
+      "fullyProcessed": true,
+      "processedJobs": 2000
+    },
+    {
+      "name": "queue_stress",
+      "queue": "postgres",
+      "requests": 1000,
+      "concurrency": 50,
+      "queueConcurrency": 1,
+      "workerDelayMs": 3,
+      "successes": 1000,
+      "failures": 0,
+      "successRate": 1,
+      "ackLatencyMs": {
+        "min": 3.5613750000002256,
+        "p50": 8.418770499999937,
+        "p95": 19.349601749999735,
+        "p99": 51.6511120000003,
+        "max": 76.9666659999998,
+        "avg": 9.918742281000029
+      },
+      "dispatchDurationMs": 200.3682920000001,
+      "totalDurationMs": 5046.015584,
+      "queueDrainAfterDispatchMs": 4845.647292,
+      "ackThroughputRps": 4990.809623710319,
+      "fullyProcessed": true,
+      "processedJobs": 1000
+    }
+  ]
+}

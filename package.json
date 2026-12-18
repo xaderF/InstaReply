@@ -35,7 +35,8 @@
     "db:test:down": "docker compose -f docker-compose.test.yml down",
     "test:e2e": "playwright test",
     "screenshots": "SCREENSHOTS=1 playwright test screenshots --project=desktop",
-    "eval:knowledge": "tsx scripts/eval/knowledgeRetrieval.ts"
+    "eval:knowledge": "tsx scripts/eval/knowledgeRetrieval.ts",
+    "perf:webhook:postgres": "tsx scripts/perf/webhookBench.ts --preset resume --queue postgres --out docs/perf/latest-webhook-bench-postgres.json"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

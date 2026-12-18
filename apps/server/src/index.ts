@@ -5,6 +5,8 @@ import { loadEnv } from "./config/env";
 import { prisma } from "./db/prisma";
 import { registerApiDocs } from "./http/docs";
 import { registerHttp } from "./http/setup";
+import { metrics, registry } from "./observability/metrics";
+import { registerMetricsRoute, registerRequestTracking, requestIdFor } from "./observability/http";
 import { registerAuth } from "./plugins/auth";
 import { registerSecurityHeaders } from "./plugins/securityHeaders";
 import type { JobQueue } from "./queue/jobs";
@@ -39,7 +41,8 @@ import { ParsedWebhookJob } from "./types/meta";
 
 async function bootstrap(): Promise<void> {
   const env = loadEnv();
-  const app = Fastify({ logger: true });
+  const app = Fastify({ logger: true, genReqId: requestIdFor });
+  registerRequestTracking(app);
 
   await app.register(formbody);
   await app.register(rawBody, {
@@ -75,6 +78,18 @@ async function bootstrap(): Promise<void> {
   // Every AI call is recorded for the analytics page. Best-effort: a failed insert is logged,
   // never allowed to affect the reply.
   const llm = createLlmService(env, app.log, (call) => {
+    const labels = { provider: call.provider, model: call.model };
+    metrics.llmCalls.inc({ ...labels, result: call.ok ? "ok" : "error" });
+    metrics.llmDuration.observe({ provider: call.provider }, call.latencyMs / 1000);
+    const tokens = {
+      input: call.inputTokens,
+      output: call.outputTokens,
+      cache_read: call.cacheReadTokens,
+      cache_write: call.cacheWriteTokens
+    };
+    for (const [kind, count] of Object.entries(tokens)) {
+      if (count) metrics.llmTokens.inc({ provider: call.provider, kind }, count);
+    }
     prisma.llmCall.create({ data: call }).catch((error: unknown) => {
       app.log.warn({ error }, "Couldn't record LLM call");
     });
@@ -135,6 +150,18 @@ async function bootstrap(): Promise<void> {
   registerEventRoutes(app);
   registerDemoRoutes(app, { prisma, env });
   registerJobRoutes(app, { prisma, driver: jobs.driver });
+  registerMetricsRoute(app);
+  if (jobs.driver === "postgres") {
+    registry.collectedGauge(
+      "queue_jobs",
+      "Background jobs by status, read when scraped.",
+      async () =>
+        (await prisma.job.groupBy({ by: ["status"], _count: { _all: true } })).map((row) => ({
+          labels: { status: row.status },
+          value: row._count._all
+        }))
+    );
+  }
   registerOauthRoutes(app, { prisma, env, logger: app.log });
 
   if (env.demoMode) {

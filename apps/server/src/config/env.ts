@@ -39,6 +39,8 @@ const envSchema = z
       .max(24 * 7)
       .default(6),
     // "postgres": durable jobs with retries (default). "memory": lost on restart; for tests.
+    // Lets a scraper read GET /metrics with "Authorization: Bearer <token>". Optional.
+    METRICS_TOKEN: z.string().default(""),
     QUEUE_DRIVER: z.enum(["postgres", "memory"]).default("postgres"),
     LLM_PROVIDER: z.enum(LLM_PROVIDERS).default("openai"),
     OPENAI_API_KEY: z.string().default(""),
@@ -77,6 +79,8 @@ export type Env = {
   demoResetHours: number;
   /** Where background jobs are kept (see QUEUE_DRIVER). */
   queueDriver: "postgres" | "memory";
+  /** Bearer token for GET /metrics; empty: signed-in sessions only. */
+  metricsToken: string;
   port: number;
   databaseUrl: string;
   appSecret: string;
@@ -109,6 +113,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     demoMode: parsed.DEMO_MODE,
     demoResetHours: parsed.DEMO_RESET_HOURS,
     queueDriver: parsed.QUEUE_DRIVER,
+    metricsToken: parsed.METRICS_TOKEN,
     port: parsed.PORT,
     databaseUrl: parsed.DATABASE_URL,
     appSecret: parsed.APP_SECRET,
